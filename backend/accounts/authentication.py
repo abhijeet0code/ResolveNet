@@ -1,61 +1,80 @@
 import requests
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
+from .models import Profile
+
 User = get_user_model()
 
+
 class SupabaseAuthentication(BaseAuthentication):
+    """
+    Validate a Supabase access JWT with Supabase Auth and bind its immutable
+    subject to one local account. Never link accounts by an unverified email.
+    """
+
     def authenticate(self, request):
         auth_header = request.headers.get("Authorization")
         if not auth_header:
             return None
+
+        parts = auth_header.split()
+        if len(parts) != 2 or parts[0].lower() != "bearer":
+            raise AuthenticationFailed("Use Authorization: Bearer <access-token>.")
+
+        token = parts[1]
         try:
-            token_type, token = auth_header.split(" ")
+            response = requests.get(
+                f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/user",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "apikey": settings.SUPABASE_PUBLISHABLE_KEY,
+                },
+                timeout=8,
+            )
+            response.raise_for_status()
+            supabase_user = response.json()
+        except requests.RequestException:
+            raise AuthenticationFailed("Invalid or expired access token.")
         except ValueError:
-            raise AuthenticationFailed(
-                "Invalid authorization header"
-            )
-        if token_type.lower() != "bearer":
-            raise AuthenticationFailed(
-                "Invalid token type"
-            )
+            raise AuthenticationFailed("Invalid authentication response.")
 
-        response = requests.get(
-            f"{settings.SUPABASE_URL}/auth/v1/user",
+        subject = supabase_user.get("id")
+        email = (supabase_user.get("email") or "").strip().lower()
+        email_confirmed = bool(supabase_user.get("email_confirmed_at") or supabase_user.get("confirmed_at"))
 
-            headers={
-                "Authorization": f"Bearer {token}",
-                "apikey": settings.SUPABASE_PUBLISHABLE_KEY,
-            },
+        if not subject or not email:
+            raise AuthenticationFailed("The authenticated identity is incomplete.")
+        if not email_confirmed:
+            raise AuthenticationFailed("Verify your email address before using ResolveNet.")
 
-            timeout=10,
-        )
+        # Supabase's verified user endpoint validates the bearer JWT. The immutable
+        # subject is the account key; email is used only for a one-time verified link.
+        with transaction.atomic():
+            profile = Profile.objects.select_for_update().filter(
+                supabase_uid=subject
+            ).select_related("user").first()
 
-        if response.status_code != 200:
-            raise AuthenticationFailed(
-                "Invalid or expired token"
-            )
+            if profile:
+                user = profile.user
+                if user.email.lower() != email:
+                    user.email = email
+                    user.save(update_fields=["email"])
+            else:
+                user = User.objects.select_for_update().filter(email__iexact=email).first()
+                if user is None:
+                    user = User.objects.create_user(username=subject, email=email)
+                profile, _ = Profile.objects.get_or_create(user=user)
+                if profile.supabase_uid and str(profile.supabase_uid) != str(subject):
+                    raise AuthenticationFailed("This local account is already linked to another identity.")
+                profile.supabase_uid = subject
+                profile.save(update_fields=["supabase_uid", "updated_at"])
 
-        supabase_user = response.json()
-
-        email = supabase_user.get("email")
-        supabase_id = supabase_user.get("id")
-
-        if not email:
-            raise AuthenticationFailed(
-                "User email not found"
-            )
-
-        user = User.objects.filter(
-            email__iexact=email
-        ).first()
-
-        if not user:
-            user = User.objects.create_user(
-                username=supabase_id,
-                email=email,
-            )
+        if not user.is_active:
+            raise AuthenticationFailed("This account is disabled.")
 
         return (user, supabase_user)

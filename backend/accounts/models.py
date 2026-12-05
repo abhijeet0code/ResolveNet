@@ -33,6 +33,9 @@ class Profile(models.Model):
 
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.CITIZEN)
 
+    # Bind the immutable Supabase subject, not just an email address.
+    supabase_uid = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+
     embedding = VectorField(dimensions=384, null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
