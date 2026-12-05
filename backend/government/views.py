@@ -27,7 +27,7 @@ from .serializers import (
 
 
 # Government endpoints deliberately accept only verified Supabase Bearer JWTs.
-# Legacy DRF TokenAuthentication remains untouched for existing ResolveNet clients.
+# The shared authenticator accepts only signed ResolveNet or Supabase Bearer JWTs.
 JWT_AUTH = [SupabaseAuthentication]
 
 

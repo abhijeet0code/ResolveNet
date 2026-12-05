@@ -18,7 +18,9 @@ official responses, collaboration records, follows, and administrative audit eve
 
 ## Setup
 
-1. Apply migrations: `python manage.py migrate`.
+1. Set `DEBUG=True` in your local `.env` for HTTP development; production must keep `DEBUG=False` and set explicit `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `SECRET_KEY`, Supabase credentials, and HTTPS.
+2. Set `GOVERNMENT_ADMIN_EMAIL` to the inbox that should receive verification alerts.
+3. Apply migrations: `python manage.py migrate`.
 2. Create departments through Django Admin using a trusted superuser.
 3. Configure `DEFAULT_FROM_EMAIL`, `ADMINS`, and SMTP settings for email notifications.
 4. Use a Supabase access JWT in the `Authorization: Bearer <token>` header.

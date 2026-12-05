@@ -22,11 +22,13 @@ from .utils import get_embedding
 
 
 class RegisterView(generics.CreateAPIView):
+    authentication_classes = []
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
 
 
 class LoginView(APIView):
+    authentication_classes = []
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):

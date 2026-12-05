@@ -292,6 +292,16 @@ class SuggestionListCreateView(generics.ListCreateAPIView):
         if not description:
             raise ValidationError({"description": "Description can't be empty."})
 
+        requested_category = serializer.validated_data.get("category", Suggestion.Category.CITIZEN)
+        if requested_category == Suggestion.Category.GOVERNMENT:
+            is_assigned_official = self.request.user.government_memberships.filter(
+                is_active=True,
+                department__is_active=True,
+                department__complaint_assignments__post=post,
+            ).exists()
+            if not is_assigned_official:
+                raise PermissionDenied("Only a verified official from the assigned department can publish a government suggestion.")
+
         serializer.save(
             post=post,
             author=self.request.user,
