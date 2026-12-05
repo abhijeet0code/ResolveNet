@@ -139,6 +139,35 @@ const CreatePost = () => {
           className="w-full bg-card border border-border rounded-md px-3 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-accent resize-none"
         />
 
+                    <select
+                      className="block w-full h-14 px-4 bg-card border border-border rounded-md  px-3 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-accent resize-none"
+                    >
+                      <option value="">
+                        Choose the Department
+                      </option>
+                      <option value="student">
+                        Student
+                      </option>
+                      <option value="working_professional">
+                        Working Professional
+                      </option>
+                      <option value="researcher">
+                        Researcher
+                      </option>
+                      <option value="government_official">
+                        Government Official
+                      </option>
+                      <option value="industry">
+                        Industry
+                      </option>
+                      <option value="university">
+                        University Representative
+                      </option>
+                      <option value="other">
+                        Other
+                      </option>
+                    </select>
+
         {/* Location */}
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -153,6 +182,7 @@ const CreatePost = () => {
               className="w-full bg-card border border-border rounded-md px-3 py-2 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-accent"
             />
           </div>
+
           <div>
             <label className="text-sm text-text-secondary mb-1 block">State</label>
             <input

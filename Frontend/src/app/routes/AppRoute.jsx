@@ -22,7 +22,7 @@ import SearchPage from "../../features/posts/ui/page/SearchPage";
 import UpdateProfile from "../../components/ProfileSetup/UpdateProfile";
 
 import PostDetail from "../../features/posts/ui/page/PostDetail";
-import ProfileSetup from "../../components/ProfileSetup/ProfileSetup";
+
 
 const AppRoute = () => {
   const dispatch = useDispatch();
@@ -107,10 +107,7 @@ const AppRoute = () => {
             path: "posts/:postId",
             element: <PostDetail />,
           },
-          {
-            path:"profilesetup",
-            element:<ProfileSetup/>
-          }
+          
         ],
       },
     ],
