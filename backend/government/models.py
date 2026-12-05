@@ -154,7 +154,6 @@ class OfficialFollow(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["official", "follower"], name="unique_official_follow")]
-        constraints = [models.UniqueConstraint(fields=["official", "follower"], name="unique_official_follow")]
 
 
 class GovernmentAuditLog(models.Model):

@@ -1,6 +1,7 @@
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import AnonRateThrottle
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.conf import settings
@@ -23,12 +24,14 @@ from .utils import get_embedding
 
 class RegisterView(generics.CreateAPIView):
     authentication_classes = []
+    throttle_classes = [AnonRateThrottle]
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
 
 
 class LoginView(APIView):
     authentication_classes = []
+    throttle_classes = [AnonRateThrottle]
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):

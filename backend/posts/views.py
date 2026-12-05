@@ -167,12 +167,21 @@ class PostCreateView(APIView):
                     pass
             raise
 
+        # Notify the department mailbox and every currently authorised official.
+        recipients = list(
+            DepartmentMembership.objects.filter(
+                department=department, is_active=True, user__is_active=True
+            ).values_list("user__email", flat=True)
+        )
         if department.notification_email:
+            recipients.append(department.notification_email)
+        recipients = list(dict.fromkeys(email for email in recipients if email))
+        if recipients:
             send_mail(
                 "ResolveNet: new complaint assigned to your department",
                 f"A new complaint has been registered for {department.name}. Complaint ID: {post.pk}",
                 settings.DEFAULT_FROM_EMAIL,
-                [department.notification_email],
+                recipients,
                 fail_silently=True,
             )
 

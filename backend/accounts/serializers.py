@@ -1,4 +1,5 @@
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
 from feedback_main.supabase_storage import get_public_image_url
@@ -16,6 +17,11 @@ class RegisterSerializer(serializers.ModelSerializer):
             "password",
             "confirm_password",
         ]
+
+    def validate_password(self, value):
+        # Apply Django's configured password-strength validators at registration.
+        validate_password(value)
+        return value
 
     def validate_email(self, value):
         if User.objects.filter(email=value).exists():
