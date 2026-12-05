@@ -1,19 +1,20 @@
 import uuid
 from datetime import timedelta
 
+from django.conf import settings
+from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework import generics, permissions, status
-from rest_framework.authentication import TokenAuthentication
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.authentication import SupabaseAuthentication
+from accounts.jwt_authentication import ResolveNetJWTAuthentication
 from feedback_main.image_validation import validate_uploaded_image
 from feedback_main.supabase_storage import delete_image, upload_image
 
@@ -36,7 +37,7 @@ from .serializers import (
 )
 
 
-AUTH_CLASSES = [TokenAuthentication, SupabaseAuthentication]
+AUTH_CLASSES = [ResolveNetJWTAuthentication]
 
 
 class PostPagination(PageNumberPagination):
@@ -116,6 +117,8 @@ class PostCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        department = get_object_or_404(Department, pk=request.data.get("department"), is_active=True)
+
         post = None
         uploaded_paths = []
 
@@ -129,6 +132,13 @@ class PostCreateView(APIView):
                     state=request.data.get("state", ""),
                     latitude=request.data.get("latitude") or None,
                     longitude=request.data.get("longitude") or None,
+                )
+
+                # The server creates the assignment; clients cannot set its status.
+                PostDepartmentAssignment.objects.create(
+                    post=post,
+                    department=department,
+                    assigned_by=request.user,
                 )
 
                 for position, (image, extension) in enumerate(zip(images, extensions)):
@@ -156,6 +166,15 @@ class PostCreateView(APIView):
                 except Exception:
                     pass
             raise
+
+        if department.notification_email:
+            send_mail(
+                "ResolveNet: new complaint assigned to your department",
+                f"A new complaint has been registered for {department.name}. Complaint ID: {post.pk}",
+                settings.DEFAULT_FROM_EMAIL,
+                [department.notification_email],
+                fail_silently=True,
+            )
 
         serializer = PostSerializer(post, context={"request": request})
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -415,10 +434,15 @@ class SuggestionManageView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, suggestion_id):
-        if not is_official(request.user):
-            raise PermissionDenied("Only officials can manage this section.")
-
         suggestion = get_object_or_404(Suggestion, id=suggestion_id)
+        # Require an active membership in a department assigned to this complaint.
+        has_department_access = request.user.government_memberships.filter(
+            is_active=True,
+            department__is_active=True,
+            department__complaint_assignments__post=suggestion.post,
+        ).exists()
+        if not has_department_access:
+            raise PermissionDenied("Your department is not assigned to this complaint.")
         serializer = SuggestionManageSerializer(suggestion, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()

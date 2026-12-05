@@ -65,3 +65,14 @@ def update_profile_embedding(sender, instance, created, update_fields, **kwargs)
         )
     except Exception:
         logging.getLogger(__name__).exception("Embedding generation failed")
+
+class RevokedJWT(models.Model):
+    """Stores revoked first-party access JWT IDs until their natural expiry."""
+
+    jti = models.CharField(max_length=36, unique=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="revoked_jwts")
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["expires_at"], name="accounts_re_expires_9f0a4b_idx")]

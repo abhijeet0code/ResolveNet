@@ -116,6 +116,18 @@ SUPABASE_URL = config("SUPABASE_URL")
 SUPABASE_PUBLISHABLE_KEY = config("SUPABASE_PUBLISHABLE_KEY")
 SUPABASE_SECRET_KEY = config("SUPABASE_SECRET_KEY")
 GOVERNMENT_ADMIN_EMAIL = config("GOVERNMENT_ADMIN_EMAIL", default="")
+JWT_ISSUER = "resolvenet"
+
+# Fail closed: every API view requires a valid Bearer JWT unless it explicitly
+# opts into AllowAny (the registration and login endpoints only).
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "accounts.jwt_authentication.ResolveNetJWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+}
 
 CORS_ALLOWED_ORIGINS = [origin.strip() for origin in config('CORS_ALLOWED_ORIGINS', default='http://localhost:5173,http://127.0.0.1:5173').split(',') if origin.strip()]
 

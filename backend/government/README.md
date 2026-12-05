@@ -5,8 +5,9 @@ official responses, collaboration records, follows, and administrative audit eve
 
 ## Security model
 
-- Government endpoints accept only the existing Supabase Bearer authentication class.
-  That class validates the bearer token against Supabase Auth before resolving a Django user.
+- Government endpoints accept only Authorization: Bearer JWT. ResolveNet-issued HS256 access tokens are
+  verified locally, expire after 20 minutes, and are revocable by jti. Supabase access JWTs are
+  validated against Supabase Auth before resolving a local account.
 - Only an active Django `is_superuser` can approve or reject verification requests.
   A public registration field never grants this permission.
 - A verified official must have an active `DepartmentMembership`; dashboard and inbox
@@ -24,9 +25,9 @@ official responses, collaboration records, follows, and administrative audit eve
 
 ## Important limitations
 
-This is a first backend slice. The existing ResolveNet endpoints still support legacy
-DRF TokenAuthentication alongside Supabase Bearer authentication. Do not describe the
-entire API surface as JWT-only until the legacy login/client flow is migrated and tested.
-The current email notification is best-effort; production delivery should use a durable
-background queue and monitored provider. Supporting-document upload and public profile
-presentation are not yet wired into the frontend.
+This is a first backend slice. The existing password login now issues a short-lived first-party JWT, and protected account,
+post, search, and government API views use the unified Bearer JWT authenticator. Supabase
+OAuth access JWTs remain supported. Public registration and login are intentionally public.
+Expired revocation rows should be periodically purged. The current email notification is
+best-effort; production delivery should use a durable background queue and monitored provider.
+Supporting-document upload and public profile presentation are not yet wired into the frontend.

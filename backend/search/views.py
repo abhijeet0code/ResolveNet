@@ -3,12 +3,11 @@ import math
 
 from django.db.models import Q
 from pgvector.django import CosineDistance
-from rest_framework.authentication import TokenAuthentication
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.authentication import SupabaseAuthentication
+from accounts.jwt_authentication import ResolveNetJWTAuthentication
 from accounts.models import Profile
 from accounts.utils import get_embedding
 from posts.models import Post
@@ -59,9 +58,9 @@ class SearchView(APIView):
     GET /api/search/?q=road&type=posts
     GET /api/search/?q=ram&type=accounts
     GET /api/search/?q=garbage&type=near&lat=23.34&lng=85.30&radius=5
-    Header: Authorization: Token <token>
+    Header: Authorization: Bearer <JWT>
     """
-    authentication_classes = [TokenAuthentication, SupabaseAuthentication]
+    authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

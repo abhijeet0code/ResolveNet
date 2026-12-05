@@ -71,6 +71,16 @@ const Register = () => {
               })}
             />
 
+            {/* Account type only selects the next onboarding step; it never grants privileges. */}
+            <div>
+              <label className="block text-sm font-medium text-text-secondary mb-1">I am registering as</label>
+              <select {...register("accountType")} className="w-full bg-surface border border-border rounded-lg px-3 py-2.5 text-sm text-text-primary outline-none focus:border-accent" defaultValue="citizen">
+                <option value="citizen">Citizen</option>
+                <option value="government_official">Government Official (verification required)</option>
+              </select>
+              <p className="text-xs text-text-muted mt-1">Government access is enabled only after manual approval by a ResolveNet Super Admin.</p>
+            </div>
+
             {/* Password */}
             <Input
               label="Password"

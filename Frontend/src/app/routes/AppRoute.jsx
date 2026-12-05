@@ -21,6 +21,7 @@ import CreatePost from "../../features/posts/ui/components/CreatePost";
 import SearchPage from "../../features/posts/ui/page/SearchPage";
 import PostDetail from "../../features/posts/ui/page/PostDetail";
 import ProfileSetup from "../../components/ProfileSetup/ProfileSetup";
+import GovernmentConsole from "../../features/government/ui/GovernmentConsole";
 
 const AppRoute = () => {
   const dispatch = useDispatch();
@@ -104,6 +105,10 @@ const AppRoute = () => {
           {
             path:"profilesetup",
             element:<ProfileSetup/>
+          },
+          {
+            path: "government",
+            element: <GovernmentConsole />,
           }
         ],
       },

@@ -38,7 +38,13 @@ export const useLoginForm = () => {
 
       // Step 4: Only navigate after user data is loaded
       if (loggedUser.fulfilled.match(userResult)) {
-        navigate("/dashboard");
+        const governmentIntent = sessionStorage.getItem("governmentApplicationIntent");
+        if (governmentIntent === "true") {
+          sessionStorage.removeItem("governmentApplicationIntent");
+          navigate("/dashboard/government");
+        } else {
+          navigate("/dashboard");
+        }
         toast.success("Login successful!");
       } else {
         toast.error("Unable to load your profile. Please try again.");
@@ -84,6 +90,10 @@ export const useRegisterForm = () => {
     const result = await dispatch(registerUser(payload));
 
     if (registerUser.fulfilled.match(result)) {
+      if (data.accountType === "government_official") {
+        // Navigation hint only; backend approval is still mandatory.
+        sessionStorage.setItem("governmentApplicationIntent", "true");
+      }
       toast.success(
         "Registration successful! Please check your email to verify your account."
       );

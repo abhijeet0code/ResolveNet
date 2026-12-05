@@ -12,6 +12,7 @@ import {
 
 const navItems = [
   { label: "Home", icon: Home, path: "/dashboard" },
+  { label: "Government", icon: MessageCircleWarning, path: "/dashboard/government" },
   { label: "Search", icon: Search, path: "/dashboard/search" },
   { label: "Report", icon: FilePlus2, path: "/dashboard/create" },
   { label: "Complaints", icon: MessageCircleWarning, path: "/dashboard/complaints" },

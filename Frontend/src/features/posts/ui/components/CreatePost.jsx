@@ -11,9 +11,18 @@ const CreatePost = () => {
   const [caption, setCaption] = useState("");
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
+  const [departments, setDepartments] = useState([]);
+  const [department, setDepartment] = useState("");
   const [coords, setCoords] = useState({ latitude: null, longitude: null });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  // Load active departments so each new complaint can be routed to its owner.
+  useEffect(() => {
+    axiosInstance.get("/api/government/departments/")
+      .then((res) => setDepartments(res.data))
+      .catch(() => setError("Departments could not be loaded. Please retry."));
+  }, []);
 
   // silently capture GPS coordinates in the background, if the user allows it
   useEffect(() => {
@@ -65,6 +74,10 @@ const CreatePost = () => {
       setError("Please write a caption.");
       return;
     }
+    if (!department) {
+      setError("Please select the government department responsible for this complaint.");
+      return;
+    }
 
     setSubmitting(true);
     setError("");
@@ -75,6 +88,7 @@ const CreatePost = () => {
       formData.append("caption", caption.trim());
       formData.append("city", city);
       formData.append("state", state);
+      formData.append("department", department);
       if (coords.latitude != null) {
         formData.append("latitude", coords.latitude);
         formData.append("longitude", coords.longitude);
@@ -138,6 +152,16 @@ const CreatePost = () => {
           onChange={(e) => setCaption(e.target.value)}
           className="w-full bg-card border border-border rounded-md px-3 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-accent resize-none"
         />
+
+        {/* Department routing */}
+        <div>
+          <label className="text-sm text-text-secondary mb-1 block">Responsible Government Department</label>
+          <select required value={department} onChange={(e) => setDepartment(e.target.value)} className="w-full bg-card border border-border rounded-md px-3 py-2.5 text-sm text-text-primary outline-none focus:border-accent">
+            <option value="">Select department</option>
+            {departments.map((item) => <option key={item.id} value={item.id}>{item.name}{item.city ? " · " + item.city : ""}</option>)}
+          </select>
+          <p className="text-xs text-text-muted mt-1">Your complaint will be routed to this department and shown in its official inbox.</p>
+        </div>
 
         {/* Location */}
         <div className="grid grid-cols-2 gap-3">

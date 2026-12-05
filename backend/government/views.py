@@ -135,7 +135,8 @@ class AdminVerificationDecisionView(APIView):
             else:
                 application.status = GovernmentVerificationRequest.Status.REJECTED
             application.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
-            audit(request, f"government.application_{decision}d", application, {"department_id": application.department_id})
+            action_name = "government.application_approved" if decision == "approve" else "government.application_rejected"
+            audit(request, action_name, application, {"department_id": application.department_id})
         return Response({"status": application.status, "review_note": application.review_note})
 
 
@@ -235,6 +236,10 @@ class CollaborationCreateView(APIView):
         department = serializer.validated_data["department"]
         if not request.user.government_memberships.filter(department=department, is_active=True).exists():
             raise PermissionDenied("You are not a member of the selected department.")
+        if not PostDepartmentAssignment.objects.filter(
+            post=serializer.validated_data["post"], department=department
+        ).exists():
+            raise PermissionDenied("The selected department must be assigned to this complaint before collaborating.")
         collaboration = serializer.save(created_by=request.user)
         audit(request, "collaboration.created", collaboration)
         return Response(CollaborationSerializer(collaboration).data, status=status.HTTP_201_CREATED)
