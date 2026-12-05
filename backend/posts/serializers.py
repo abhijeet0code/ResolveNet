@@ -16,9 +16,12 @@ class PostMediaSerializer(serializers.ModelSerializer):
 
 
 def is_official(user):
-    """Profile.role == "official" ho to True. Profile na ho to bhi crash nahi karta."""
-    profile = getattr(user, "profile", None)
-    return bool(profile and profile.role == "official")
+    """Return True only for an active, approved government department member."""
+    if not user or not user.is_authenticated:
+        return False
+    return user.government_memberships.filter(
+        is_active=True, department__is_active=True
+    ).exists()
 
 
 def _author_payload(user):

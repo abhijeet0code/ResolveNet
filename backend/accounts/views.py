@@ -1,16 +1,16 @@
 from rest_framework import generics, permissions, status
-from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import AnonRateThrottle
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
+from django.conf import settings
 import uuid
 from .serializers import RegisterSerializer, ProfileSerializer
 from rest_framework.permissions import IsAuthenticated
-from .authentication import SupabaseAuthentication
-from rest_framework.authentication import TokenAuthentication
+from .jwt_authentication import ResolveNetJWTAuthentication, issue_access_token
 
-from .models import Profile
+from .models import Profile, RevokedJWT
 from rest_framework.parsers import FormParser, MultiPartParser
 from feedback_main.image_validation import validate_uploaded_image
 from feedback_main.supabase_storage import (
@@ -20,15 +20,18 @@ from feedback_main.supabase_storage import (
 )
 
 from .utils import get_embedding
-from rest_framework.authtoken.models import Token
 
 
 class RegisterView(generics.CreateAPIView):
+    authentication_classes = []
+    throttle_classes = [AnonRateThrottle]
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
 
 
 class LoginView(APIView):
+    authentication_classes = []
+    throttle_classes = [AnonRateThrottle]
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
@@ -47,24 +50,40 @@ class LoginView(APIView):
         if user_obj:
             user = authenticate(username=user_obj.username, password=password)
             if user:
-                token, created = Token.objects.get_or_create(user=user)
-                return Response({'token': token.key, 'username': user.username})
+                token, claims = issue_access_token(user)
+                return Response({'token': token, 'token_type': 'Bearer', 'expires_at': claims['exp'], 'username': user.username})
 
         return Response({'error': 'Invalid credentials'}, status=400)
 
 class LogoutView(APIView):
+    authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        try:
-            request.user.auth_token.delete()
-            return Response({'message': 'Logged out successfully'}, status=200)
-        except Exception:
-            return Response({'error': 'Something went wrong'}, status=400)
+        # Revoke first-party JWTs immediately. Supabase sessions are revoked at Supabase.
+        if isinstance(request.auth, dict) and request.auth.get('jti'):
+            from datetime import datetime, timezone
+            expires_at = datetime.fromtimestamp(request.auth['exp'], tz=timezone.utc)
+            RevokedJWT.objects.get_or_create(
+                jti=request.auth['jti'],
+                defaults={'user': request.user, 'expires_at': expires_at},
+            )
+        else:
+            import requests
+            token = request.headers.get('Authorization', '').split(' ', 1)[-1]
+            try:
+                requests.post(
+                    f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/logout",
+                    headers={'Authorization': f'Bearer {token}', 'apikey': settings.SUPABASE_PUBLISHABLE_KEY},
+                    timeout=8,
+                )
+            except requests.RequestException:
+                pass
+        return Response({'message': 'Logged out successfully'}, status=200)
 
 
 class CurrentUserView(APIView):
-    authentication_classes = [TokenAuthentication, SupabaseAuthentication]
+    authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -75,6 +94,7 @@ class CurrentUserView(APIView):
             "email": request.user.email,
             "username": request.user.username,
             "profile_complete": bool(profile),
+            "is_superuser": request.user.is_superuser,
         }
 
         # embed the full profile (real username, name, city, avatar, bio...)
@@ -86,10 +106,7 @@ class CurrentUserView(APIView):
 
 
 class ProfileView(APIView):
-    authentication_classes = [
-        TokenAuthentication,
-        SupabaseAuthentication,
-    ]
+    authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -150,10 +167,7 @@ class ProfileView(APIView):
 
 
 class ProfileAvatarUploadView(APIView):
-    authentication_classes = [
-        TokenAuthentication,
-        SupabaseAuthentication,
-    ]
+    authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 

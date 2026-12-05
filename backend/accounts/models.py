@@ -50,6 +50,9 @@ class Profile(models.Model):
 
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.CITIZEN)
 
+    # Bind the immutable Supabase subject, not just an email address.
+    supabase_uid = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+
     embedding = VectorField(dimensions=384, null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -79,3 +82,14 @@ def update_profile_embedding(sender, instance, created, update_fields, **kwargs)
         )
     except Exception:
         logging.getLogger(__name__).exception("Embedding generation failed")
+
+class RevokedJWT(models.Model):
+    """Stores revoked first-party access JWT IDs until their natural expiry."""
+
+    jti = models.CharField(max_length=36, unique=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="revoked_jwts")
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["expires_at"], name="accounts_re_expires_9f0a4b_idx")]
