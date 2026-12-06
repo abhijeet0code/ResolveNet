@@ -10,6 +10,9 @@ concurrency:
   group: resolvenet-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
@@ -88,11 +91,11 @@ jobs:
           name: frontend-fixed-package-lock
           path: Frontend/package-lock.json
           if-no-files-found: error
+      - name: Build frontend
+        run: npm run build
       - name: Require the fixed lockfile to be committed
         run: |
           git diff --exit-code -- package-lock.json || {
             echo "The audit fix changed package-lock.json. Commit the fixed lockfile to the branch before merging."
             exit 1
           }
-      - name: Build frontend
-        run: npm run build
