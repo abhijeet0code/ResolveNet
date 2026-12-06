@@ -23,14 +23,21 @@ const navItems = [
 
 const Sidebar = () => {
   const [expanded, setExpanded] = useState(false);
-  const canReviewGovernment = useSelector((state) =>
-    Boolean(state.auth.user?.can_review_government_requests)
+  const { can_review_government_requests: canReviewGovernment, profile } = useSelector(
+    (state) => state.auth.user || {}
   );
-  const visibleNavItems = navItems.map((item) =>
-    item.path === "/dashboard/government" && canReviewGovernment
-      ? { ...item, label: "Verify Officials" }
-      : item
+  const canAccessGovernment = Boolean(
+    canReviewGovernment ||
+    profile?.role === "official" ||
+    profile?.occupation === "government_official"
   );
+  const visibleNavItems = navItems
+    .filter((item) => item.path !== "/dashboard/government" || canAccessGovernment)
+    .map((item) =>
+      item.path === "/dashboard/government" && canReviewGovernment
+        ? { ...item, label: "Verify Officials" }
+        : item
+    );
 
   return (
     <>

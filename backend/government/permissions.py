@@ -4,9 +4,9 @@ from rest_framework.permissions import BasePermission
 
 User = get_user_model()
 
-# Government verification is a high-impact administrative action. Keep the
-# allowlist explicit and require Django's server-side superuser + staff flags.
-# A matching email alone never grants administrative privileges.
+# Government verification is a high-impact administrative action. The exact
+# allowlist is provisioned as Django staff/superuser only after Supabase verifies
+# the identity and confirms the email. The permission check still requires both flags.
 RESOLVENET_SUPERADMIN_EMAILS = frozenset({
     "abhijeetsingh2305k@gmail.com",
     "abhijeetsingh0code@gmail.com",

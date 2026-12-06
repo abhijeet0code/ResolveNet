@@ -16,6 +16,8 @@ export default function GovernmentConsole() {
   const isSuperAdmin = Boolean(user?.can_review_government_requests);
   const isOtherSuperuser = Boolean(user?.is_superuser && !isSuperAdmin);
   const isOfficial = user?.profile?.role === "official";
+  const isGovernmentApplicant =
+    user?.profile?.occupation === "government_official" && !isOfficial;
   const [requests, setRequests] = useState([]);
   const [dashboard, setDashboard] = useState(null);
   const [inbox, setInbox] = useState([]);
@@ -143,7 +145,7 @@ export default function GovernmentConsole() {
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-3"><Metric label="Registered" value={dashboard?.total} icon={FileText}/><Metric label="Under review" value={dashboard?.under_review} icon={Clock3}/><Metric label="In progress" value={dashboard?.in_progress} icon={Clock3}/><Metric label="Completed" value={dashboard?.completed} icon={CheckCircle2}/></div>
             <div className="space-y-3"><h2 className="font-semibold text-text-primary">Department complaint inbox</h2>{inbox.length === 0 ? <div className={cardClass}><p className="text-sm text-text-secondary">No complaints have been assigned to your department yet.</p></div> : inbox.map((item) => <article key={item.id} className={cardClass}><div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3"><div className="min-w-0"><p className="text-xs text-text-muted">{item.department_name} · {item.status.replaceAll("_", " ")}</p><h3 className="font-medium text-text-primary mt-1">{item.post_caption}</h3><p className="text-xs text-text-muted mt-1">Complaint ID: {item.post}</p></div><select aria-label="Update complaint status" value={item.status} onChange={(e) => updateStatus(item, e.target.value)} className={inputClass + " sm:max-w-48"}>{["registered", "under_review", "in_progress", "completed", "ignored", "rejected"].map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select></div></article>)}</div>
           </div>
-        ) : (
+        ) : isGovernmentApplicant ? (
           <div className="max-w-2xl">
             <div className={cardClass + " mb-4"}><div className="flex items-center gap-2 text-text-primary"><ShieldCheck size={20}/><h2 className="font-semibold">Government account verification</h2></div><p className="text-sm text-text-secondary mt-2">Enter your department exactly as it appears on the authorisation letter. A department is added to ResolveNet only after a Super Admin approves an application. Approval grants access to the department workspace; it does not grant Super Admin privileges.</p></div>
             <form onSubmit={submitApplication} className={cardClass + " space-y-4"}>
@@ -158,6 +160,15 @@ export default function GovernmentConsole() {
               <div><label className={labelClass}>Authorisation document</label><input required type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setDocument(e.target.files?.[0] || null)} className={inputClass + " file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm"}/><p className="text-xs text-text-muted mt-1">Upload the signed permission letter from your department head (PDF, JPG or PNG; maximum 5 MB). It is stored privately and visible only to Super Admin reviewers.</p>{document && <p className="text-xs text-text-secondary mt-1">Selected: {document.name}</p>}</div>
               <button type="submit" disabled={submitting} className="rounded-lg bg-primary text-white px-5 py-2.5 text-sm font-medium hover:opacity-90 disabled:opacity-60">{submitting ? "Submitting…" : "Submit for verification"}</button>
             </form>
+          </div>
+        ) : (
+          <div className={cardClass}>
+            <h2 className="font-semibold text-text-primary">Government workspace unavailable</h2>
+            <p className="text-sm text-text-secondary mt-2">
+              This section is available to designated ResolveNet Super Admins, verified government officials,
+              and users whose profile occupation is set to Government Official. Students and other professionals
+              do not need to submit a government verification application.
+            </p>
           </div>
         )}
       </div>

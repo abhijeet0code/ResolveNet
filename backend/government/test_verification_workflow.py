@@ -23,6 +23,10 @@ class GovernmentVerificationWorkflowTests(TestCase):
             email="official@example.gov.in",
             password="Strong-Test-Password-2026!",
         )
+        Profile.objects.create(
+            user=self.applicant,
+            occupation=Profile.Occupation.GOVERNMENT_OFFICIAL,
+        )
         self.admin = User.objects.create_superuser(
             username="superadmin",
             email="abhijeetsingh2305k@gmail.com",
@@ -99,10 +103,10 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertTrue(DepartmentMembership.objects.filter(
             user=self.applicant, department=department, is_active=True
         ).exists())
-        self.assertEqual(self.applicant.profile.role, Profile.Role.OFFICIAL)
+        self.assertEqual(Profile.objects.get(user=self.applicant).role, Profile.Role.OFFICIAL)
 
     def test_public_profile_does_not_expose_private_contact_fields(self):
-        profile = Profile.objects.create(user=self.applicant)
+        profile = Profile.objects.get(user=self.applicant)
         # Avoid invoking the profile-embedding signal; this test covers public-field exposure only.
         Profile.objects.filter(pk=profile.pk).update(
             username="public-official",
