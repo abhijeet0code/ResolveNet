@@ -4,7 +4,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
-from posts.models import Post
+from posts.models import Post, Suggestion
 from .models import (
     Department, DepartmentMembership, PostDepartmentAssignment,
     ComplaintStatusHistory, OfficialResponse, GovernmentCollaboration,
@@ -186,6 +186,40 @@ class GovernmentWorkspaceFeatureTests(TestCase):
             post=self.post,
             created_by=self.official,
         ).exists())
+
+    def test_department_collaboration_can_be_created_for_top_level_suggestion(self):
+        suggestion = Suggestion.objects.create(
+            post=self.post, author=self.citizen, text="Install reflective road markers",
+            title="Reflective road markers", description="Install markers at the dangerous turn."
+        )
+        self.authenticate(self.official)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "suggestion": str(suggestion.id), "title": "Department support",
+            "description": "Our department will assess and coordinate this proposal.",
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["suggestion"], str(suggestion.id))
+
+    def test_department_cannot_collaborate_with_unassigned_complaint(self):
+        self.authenticate(self.official)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.other_post.id),
+            "title": "Wrong department", "description": "This must not be accepted.",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_reply_cannot_be_collaborated_with(self):
+        root = Suggestion.objects.create(post=self.post, author=self.citizen, text="Root idea")
+        reply = Suggestion.objects.create(post=self.post, author=self.citizen, parent=root, text="Reply")
+        self.authenticate(self.official)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "suggestion": str(reply.id), "title": "Reply collaboration",
+            "description": "Replies are not valid collaboration targets.",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(GovernmentCollaboration.objects.filter(suggestion=reply).exists())
 
     def test_citizen_cannot_create_department_collaboration(self):
         self.authenticate(self.citizen)
