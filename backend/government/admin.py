@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.contrib import admin
 
+from .permissions import is_the_only_active_superuser
+
 from .models import (
     Department, GovernmentVerificationRequest, DepartmentMembership,
     PostDepartmentAssignment, ComplaintStatusHistory, GovernmentCollaboration,
@@ -12,16 +14,7 @@ class DesignatedGovernmentAdminMixin:
     """Django Admin access for government records is limited to one configured superuser."""
 
     def _is_designated_admin(self, request):
-        configured_email = (getattr(settings, "GOVERNMENT_ADMIN_EMAIL", "") or "").strip().casefold()
-        user = request.user
-        return bool(
-            user
-            and user.is_active
-            and user.is_staff
-            and user.is_superuser
-            and configured_email
-            and (user.email or "").strip().casefold() == configured_email
-        )
+        return is_the_only_active_superuser(request.user)
 
     def has_module_permission(self, request):
         return self._is_designated_admin(request)
