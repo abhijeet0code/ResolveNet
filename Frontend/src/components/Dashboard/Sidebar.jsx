@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSelector } from "react-redux";
 import { NavLink } from "react-router-dom";
 import {
   Home,
@@ -32,7 +33,7 @@ const Sidebar = () => {
         }`}
       >
         <nav className="flex flex-col gap-1 px-3 pt-6">
-          {navItems.map(({ label, icon: Icon, path }) => (
+          {visibleNavItems.map(({ label, icon: Icon, path }) => (
             <NavLink
               key={label}
               to={path}
