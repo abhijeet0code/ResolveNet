@@ -34,7 +34,11 @@ class PublicProfileView(APIView):
                 "is_government_official": user.government_memberships.filter(
                     is_active=True, department__is_active=True
                 ).exists(),
-                "departments": [],
+                "departments": [
+                    {"id": item.department_id, "name": item.department.name,
+                     "designation": item.designation, "jurisdiction": item.department.jurisdiction}
+                    for item in user.government_memberships.filter(is_active=True, department__is_active=True).select_related("department")
+                ],
                 "tagged_posts": [],
                 "collaborations": [],
             })
@@ -66,7 +70,8 @@ class PublicProfileView(APIView):
             "avatar_url": get_public_image_url(bucket="avatars", path=profile.avatar_path) if profile.avatar_path else None,
             "is_government_official": is_verified_official,
             "departments": [
-                {"name": item.department.name, "designation": item.designation}
+                {"id": item.department_id, "name": item.department.name, "designation": item.designation,
+                 "jurisdiction": item.department.jurisdiction}
                 for item in memberships
             ],
             "tagged_posts": PostSerializer(tagged_posts, many=True, context={"request": request}).data if is_verified_official else [],
