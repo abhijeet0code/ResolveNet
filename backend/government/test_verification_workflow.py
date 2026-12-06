@@ -2,7 +2,7 @@ from unittest.mock import patch, MagicMock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
@@ -12,6 +12,7 @@ from .models import Department, DepartmentMembership, GovernmentVerificationRequ
 User = get_user_model()
 
 
+@override_settings(GOVERNMENT_ADMIN_EMAIL="admin@example.com")
 class GovernmentVerificationWorkflowTests(TestCase):
     def setUp(self):
         self.applicant = User.objects.create_user(
@@ -107,3 +108,37 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertEqual(response.data["username"], profile.username)
         self.assertNotIn("email", response.data)
         self.assertNotIn("phone", response.data)
+
+    def test_non_superuser_cannot_read_admin_verification_queue(self):
+        self.authenticate(self.applicant)
+        response = self.client.get("/api/government/admin/verification-requests/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_other_superuser_cannot_read_or_change_verification_requests(self):
+        other_admin = User.objects.create_superuser(
+            username="otheradmin",
+            email="other-admin@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        self.authenticate(other_admin)
+        response = self.client.get("/api/government/admin/verification-requests/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_anonymous_user_cannot_submit_application(self):
+        response = self.client.post(
+            "/api/government/apply/",
+            self.application_data(),
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
+
+    def test_incomplete_application_is_rejected_before_document_upload(self):
+        self.authenticate(self.applicant)
+        response = self.client.post(
+            "/api/government/apply/",
+            {"department_name": "Municipal Engineering Department"},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
