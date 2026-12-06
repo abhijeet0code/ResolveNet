@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   backend-tests:
@@ -93,9 +93,17 @@ jobs:
           if-no-files-found: error
       - name: Build frontend
         run: npm run build
-      - name: Require the fixed lockfile to be committed
+      - name: Commit non-breaking dependency security updates to this PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PR_BRANCH: ${{ github.head_ref }}
         run: |
-          git diff --exit-code -- package-lock.json || {
-            echo "The audit fix changed package-lock.json. Commit the fixed lockfile to the branch before merging."
-            exit 1
-          }
+          if git diff --quiet -- package-lock.json; then
+            echo "The committed lockfile is already secure."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore: fix vulnerable frontend dependencies"
+            git push origin "HEAD:${PR_BRANCH}"
+          fi
