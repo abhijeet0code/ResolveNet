@@ -4,6 +4,7 @@ import axiosInstance from "../../../config/axiosInstance";
 import PostComments from "../ui/components/PostComments";
 import SolutionRoomModal from "../ui/components/SolutionRoomModal";
 import PulseHeart from './PulseHeart';
+import GovernmentCollaborateButton, { GovernmentCollaborationBadges } from "../ui/components/GovernmentCollaboration";
 
 
 const PostActions = ({ post, postId, initialLiked, initialLikesCount, initialSaved, commentsCount, initialSuggestionsCount = 0 }) => {
@@ -106,6 +107,20 @@ const PostActions = ({ post, postId, initialLiked, initialLikesCount, initialSav
             strokeWidth={1.8}
           />
         </button>
+      </div>
+
+      <div className="px-4 pt-3 space-y-2">
+        {post.government_departments?.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {post.government_departments.map((department) => (
+              <span key={department.id} className="rounded-full bg-secondary px-3 py-1 text-xs text-text-secondary">
+                {department.name}{department.jurisdiction ? " · " + department.jurisdiction : ""}
+              </span>
+            ))}
+          </div>
+        )}
+        <GovernmentCollaborationBadges items={post.government_collaborations} />
+        <GovernmentCollaborateButton post={post} />
       </div>
 
       {showComments && <PostComments postId={postId} />}
