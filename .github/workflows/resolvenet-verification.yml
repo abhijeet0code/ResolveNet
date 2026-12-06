@@ -87,19 +87,3 @@ jobs:
         run: npm audit --audit-level=high
       - name: Build frontend
         run: npm run build
-      - name: Commit non-breaking dependency security updates to this PR branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          PR_BRANCH: ${{ github.head_ref }}
-        run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "The committed lockfile is already secure."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "chore: fix vulnerable frontend dependencies"
-            git fetch origin "${PR_BRANCH}"
-            git rebase "origin/${PR_BRANCH}"
-            git push origin "HEAD:${PR_BRANCH}"
-          fi
