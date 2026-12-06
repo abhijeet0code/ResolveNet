@@ -1,12 +1,13 @@
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Profile
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest
-from .views import AdminVerificationDecisionView
+from .application_views import AdminVerificationDecisionView
 
 
+@override_settings(GOVERNMENT_ADMIN_EMAIL="root@example.com")
 class GovernmentPrivilegeBoundaryTests(TestCase):
     def setUp(self):
         self.factory = APIRequestFactory()
@@ -16,6 +17,7 @@ class GovernmentPrivilegeBoundaryTests(TestCase):
         self.request = GovernmentVerificationRequest.objects.create(
             user=self.applicant, department=self.department,
             official_email="officer@example.gov.in", designation="Officer",
+            supporting_document_path="applications/test/authorisation.pdf",
         )
 
     def test_normal_user_cannot_approve_government_request(self):
