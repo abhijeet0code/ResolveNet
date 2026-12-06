@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Building2, CheckCircle2, Handshake, ShieldCheck } from "lucide-react";
 import { useSelector } from "react-redux";
 import axiosInstance from "../../../../config/axiosInstance";
