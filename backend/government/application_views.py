@@ -46,6 +46,15 @@ def _upload_authorisation_document(upload, user_id):
     if upload.content_type not in ALLOWED_DOCUMENT_TYPES:
         raise ValidationError({"supporting_document": "Only PDF, JPG or PNG documents are accepted."})
     extension = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png"}[upload.content_type]
+    upload.seek(0)
+    header = upload.read(8)
+    valid_signatures = {
+        "application/pdf": header.startswith(b"%PDF-"),
+        "image/jpeg": header.startswith(bytes([255, 216, 255])),
+        "image/png": header.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])),
+    }
+    if not valid_signatures[upload.content_type]:
+        raise ValidationError({"supporting_document": "The uploaded file content does not match its declared format."})
     path = f"applications/{user_id}/{uuid.uuid4().hex}{extension}"
     upload.seek(0)
     supabase.storage.from_(PRIVATE_DOCUMENT_BUCKET).upload(
