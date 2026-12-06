@@ -6,6 +6,10 @@ on:
   push:
     branches: [main, feat/government-verification-profiles]
 
+concurrency:
+  group: resolvenet-ci-{{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
@@ -78,5 +82,11 @@ jobs:
         run: npm audit fix
       - name: Check frontend dependency vulnerabilities
         run: npm audit --audit-level=high
+      - name: Require the fixed lockfile to be committed
+        run: |
+          git diff --exit-code -- package-lock.json || {
+            echo "The audit fix changed package-lock.json. Commit the fixed lockfile to the branch before merging."
+            exit 1
+          }
       - name: Build frontend
         run: npm run build
