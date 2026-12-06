@@ -249,3 +249,13 @@ class GovernmentVerificationWorkflowTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
+
+    def test_only_existing_superuser_is_locked_out_when_another_superuser_is_added(self):
+        User.objects.create_superuser(
+            username="second-active-superuser",
+            email="second-admin@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        self.authenticate(self.admin)
+        response = self.client.get("/api/government/admin/verification-requests/")
+        self.assertEqual(response.status_code, 403)
