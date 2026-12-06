@@ -2,12 +2,13 @@ import uuid
 
 from django.conf import settings
 from django.core.mail import send_mail
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework import permissions, status
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
@@ -19,6 +20,10 @@ from feedback_main.supabase_storage import supabase
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest, GovernmentAuditLog
 from .permissions import IsResolveNetSuperAdmin
 from .serializers import DepartmentSerializer
+
+
+class GovernmentApplicationThrottle(ScopedRateThrottle):
+    scope = "government_application"
 
 
 PRIVATE_DOCUMENT_BUCKET = "verification-documents"
@@ -104,6 +109,7 @@ class VerifiedDepartmentListView(APIView):
 class GovernmentApplicationSubmitView(APIView):
     authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [GovernmentApplicationThrottle]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
@@ -115,19 +121,37 @@ class GovernmentApplicationSubmitView(APIView):
             raise ValidationError({"detail": "You already have a pending verification request."})
 
         department_name = str(request.data.get("department_name", "")).strip()
+        applicant_name = str(request.data.get("applicant_name", "")).strip()
+        office_address = str(request.data.get("office_address", "")).strip()
+        district = str(request.data.get("district", "")).strip()
+        state_name = str(request.data.get("state", "")).strip()
         official_email = str(request.data.get("official_email", "")).strip().lower()
         phone = str(request.data.get("phone", "")).strip()
         designation = str(request.data.get("designation", "")).strip()
         jurisdiction = str(request.data.get("jurisdiction", "")).strip()
         reason = str(request.data.get("reason", "")).strip()
+
+        errors = {}
         if not department_name or len(department_name) > 180:
-            raise ValidationError({"department_name": "Enter a valid department name (maximum 180 characters)."})
-        if not official_email or len(official_email) > 254:
-            raise ValidationError({"official_email": "Enter the official email address."})
-        if not phone or len(phone) < 7 or len(phone) > 20:
-            raise ValidationError({"phone": "Enter a valid contact number including country code if needed."})
+            errors["department_name"] = "Enter the full department name (maximum 180 characters)."
+        if not applicant_name or len(applicant_name) > 120:
+            errors["applicant_name"] = "Enter your full name as shown on your official authorisation."
+        if len(office_address) < 10 or len(office_address) > 250:
+            errors["office_address"] = "Enter the complete office address (10–250 characters)."
+        if not district or len(district) > 100:
+            errors["district"] = "Enter the district."
+        if not state_name or len(state_name) > 100:
+            errors["state"] = "Enter the state."
+        if not official_email or len(official_email) > 254 or "@" not in official_email:
+            errors["official_email"] = "Enter a valid official email address."
+        if not phone or len(phone) < 7 or len(phone) > 20 or not phone[-1].isdigit():
+            errors["phone"] = "Enter a valid contact number including country code if needed."
         if not designation or len(designation) > 150:
-            raise ValidationError({"designation": "Enter your official designation."})
+            errors["designation"] = "Enter your official designation."
+        if len(reason) < 30 or len(reason) > 2000:
+            errors["reason"] = "Explain your responsibilities and reason for requesting access (30–2000 characters)."
+        if errors:
+            raise ValidationError(errors)
 
         document_path = _upload_authorisation_document(request.FILES.get("supporting_document"), request.user.pk)
         try:
@@ -135,6 +159,10 @@ class GovernmentApplicationSubmitView(APIView):
                 application = GovernmentVerificationRequest.objects.create(
                     user=request.user,
                     department_name=department_name,
+                    applicant_name=applicant_name,
+                    office_address=office_address,
+                    district=district,
+                    state=state_name,
                     official_email=official_email,
                     phone=phone,
                     designation=designation,
@@ -142,12 +170,20 @@ class GovernmentApplicationSubmitView(APIView):
                     reason=reason,
                     supporting_document_path=document_path,
                 )
-                _audit(request, "government.application_submitted", application, {"department_name": department_name})
-        except Exception:
+                _audit(request, "government.application_submitted", application, {
+                    "department_name": department_name,
+                    "district": district,
+                    "state": state_name,
+                })
+        except Exception as exc:
             try:
                 supabase.storage.from_(PRIVATE_DOCUMENT_BUCKET).remove([document_path])
             except Exception:
                 pass
+            if isinstance(exc, IntegrityError) and GovernmentVerificationRequest.objects.filter(
+                user=request.user, status=GovernmentVerificationRequest.Status.PENDING
+            ).exists():
+                raise ValidationError({"detail": "You already have a pending verification request."})
             raise
 
         admin_email = getattr(settings, "GOVERNMENT_ADMIN_EMAIL", "")
@@ -189,10 +225,14 @@ class AdminVerificationQueueView(APIView):
                 "id": item.id,
                 "user_id": item.user_id,
                 "email": item.user.email,
+                "applicant_name": item.applicant_name,
                 "department_name": item.department_name or (item.department.name if item.department else ""),
                 "official_email": item.official_email,
                 "phone": item.phone,
                 "designation": item.designation,
+                "office_address": item.office_address,
+                "district": item.district,
+                "state": item.state,
                 "jurisdiction": item.jurisdiction,
                 "reason": item.reason,
                 "document_url": document_url,
