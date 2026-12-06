@@ -38,6 +38,18 @@ export default function PublicProfile() {
         </div>
         {profile.bio && <p className="text-sm leading-6 text-text-secondary mt-6 whitespace-pre-wrap">{profile.bio}</p>}
         {profile.departments?.length > 0 && <div className="mt-6 border-t border-border pt-5"><h2 className="text-sm font-semibold text-text-primary mb-3">Verified department affiliation</h2><div className="space-y-2">{profile.departments.map((department, index) => <div key={index} className="rounded-lg bg-card border border-border px-4 py-3"><p className="text-sm font-medium text-text-primary">{department.name}</p><p className="text-xs text-text-muted mt-1">{department.designation}</p></div>)}</div></div>}
+        {profile.is_government_official && (
+          <div className="mt-7 space-y-6 border-t border-border pt-6">
+            <section>
+              <div className="mb-3 flex items-center gap-2"><ShieldCheck size={17} className="text-success"/><h2 className="text-sm font-semibold text-text-primary">Department-tagged complaints</h2></div>
+              {profile.tagged_posts?.length ? <div className="space-y-2">{profile.tagged_posts.map((post) => <Link key={post.id} to={`/dashboard/posts/${post.id}`} className="block rounded-xl border border-border bg-card p-4 hover:bg-surface"><p className="text-sm font-medium text-text-primary">{post.caption}</p><p className="mt-1 text-xs text-text-muted">{post.government_departments?.map((department) => department.name).join(" · ")}</p></Link>)}</div> : <p className="text-sm text-text-muted">No complaints tagged to this department yet.</p>}
+            </section>
+            <section>
+              <div className="mb-3 flex items-center gap-2"><ShieldCheck size={17} className="text-success"/><h2 className="text-sm font-semibold text-text-primary">Government collaborations</h2></div>
+              {profile.collaborations?.length ? <div className="space-y-2">{profile.collaborations.map((item) => <Link key={item.id} to={`/dashboard/posts/${item.post.id}`} className="block rounded-xl border border-success/20 bg-success/5 p-4 hover:bg-success/10"><span className="text-xs font-semibold text-success">Government collaborated · {item.department_name}</span><p className="mt-1 text-sm font-semibold text-text-primary">{item.title}</p><p className="mt-1 text-sm text-text-secondary">{item.suggestion?.title || item.post.caption}</p></Link>)}</div> : <p className="text-sm text-text-muted">No government collaborations yet.</p>}
+            </section>
+          </div>
+        )}
         <p className="text-xs text-text-muted mt-6">Public profile · Details are read-only</p>
       </section>
     </main>
