@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .permissions import is_the_only_active_superuser
+from .permissions import is_resolvenet_superadmin
 
 from .models import (
     Department, GovernmentVerificationRequest, DepartmentMembership,
@@ -10,10 +10,10 @@ from .models import (
 
 
 class DesignatedGovernmentAdminMixin:
-    """Django Admin access for government records is limited to one configured superuser."""
+    """Django Admin access for government records is limited to the two designated superusers."""
 
     def _is_designated_admin(self, request):
-        return is_the_only_active_superuser(request.user)
+        return is_resolvenet_superadmin(request.user)
 
     def has_module_permission(self, request):
         return self._is_designated_admin(request)
