@@ -62,3 +62,18 @@ class ProfileAdmin(admin.ModelAdmin):
     search_fields = ("username", "full_name", "user__email")
     readonly_fields = ("role", "supabase_uid")
     exclude = ("embedding",)
+
+    def has_module_permission(self, request):
+        return DesignatedAdminUserViewOnly._is_designated_admin(self, request)
+
+    def has_view_permission(self, request, obj=None):
+        return DesignatedAdminUserViewOnly._is_designated_admin(self, request)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
