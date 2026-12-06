@@ -46,3 +46,37 @@ class GovernmentPrivilegeBoundaryTests(TestCase):
         force_authenticate(second_request, user=self.admin)
         second = AdminVerificationDecisionView.as_view()(second_request, request_id=self.request.pk, decision="approve")
         self.assertEqual(second.status_code, 400)
+
+
+from .application_views import GovernmentApplicationSubmitView
+
+
+class GovernmentApplicationOccupationGateTests(TestCase):
+    def test_student_cannot_submit_government_verification_application(self):
+        student = User.objects.create_user(
+            username="student@example.com",
+            email="student@example.com",
+            password="not-a-real-password",
+        )
+        Profile.objects.create(user=student, occupation=Profile.Occupation.STUDENT)
+        request = APIRequestFactory().post("/api/government/apply/", {}, format="multipart")
+        force_authenticate(request, user=student)
+
+        response = GovernmentApplicationSubmitView.as_view()(request)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("Government Official occupation", str(response.data))
+
+    def test_government_occupation_is_required_even_when_profile_exists(self):
+        citizen = User.objects.create_user(
+            username="citizen@example.com",
+            email="citizen@example.com",
+            password="not-a-real-password",
+        )
+        Profile.objects.create(user=citizen, occupation=Profile.Occupation.CITIZEN)
+        request = APIRequestFactory().post("/api/government/apply/", {}, format="multipart")
+        force_authenticate(request, user=citizen)
+
+        response = GovernmentApplicationSubmitView.as_view()(request)
+
+        self.assertEqual(response.status_code, 403)
