@@ -63,7 +63,7 @@ export default function GovernmentCollaborateButton({ post, suggestion = null, o
     if (!departmentId || !title.trim() || !description.trim()) return;
     setSaving(true); setNotice("");
     try {
-      await axiosInstance.post("/api/government/collaborations/", {
+      const response = await axiosInstance.post("/api/government/collaborations/", {
         department: Number(departmentId),
         post: post.id,
         ...(suggestion ? { suggestion: suggestion.id } : {}),
@@ -74,7 +74,7 @@ export default function GovernmentCollaborateButton({ post, suggestion = null, o
       setOpen(false);
       setDepartments((items) => items.filter((item) => String(item.id) !== departmentId));
       setTitle(""); setDescription("");
-      onCompleted?.();
+      onCompleted?.(response.data);
     } catch (error) {
       setNotice(error.response?.data?.detail || error.response?.data?.suggestion?.[0] || "Could not record collaboration. Please refresh and try again.");
     } finally { setSaving(false); }
