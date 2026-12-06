@@ -1,0 +1,234 @@
+import os
+import uuid
+
+from django.conf import settings
+from django.core.mail import send_mail
+from django.db import transaction
+from django.db.models import Count
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.text import slugify
+from rest_framework import permissions, status
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from accounts.authentication import SupabaseAuthentication
+from accounts.models import Profile
+from feedback_main.supabase_storage import supabase
+from .models import Department, DepartmentMembership, GovernmentVerificationRequest, GovernmentAuditLog
+from .permissions import IsResolveNetSuperAdmin
+from .serializers import DepartmentSerializer
+
+
+PRIVATE_DOCUMENT_BUCKET = "verification-documents"
+MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
+ALLOWED_DOCUMENT_TYPES = {"application/pdf", "image/jpeg", "image/png"}
+
+
+def _audit(request, action, target, metadata=None):
+    GovernmentAuditLog.objects.create(
+        actor=request.user,
+        action=action,
+        target_type=target.__class__.__name__,
+        target_id=str(target.pk),
+        metadata=metadata or {},
+        ip_address=request.META.get("REMOTE_ADDR"),
+    )
+
+
+def _upload_authorisation_document(upload, user_id):
+    if not upload:
+        raise ValidationError({"supporting_document": "Upload the signed authorisation document."})
+    if upload.size > MAX_DOCUMENT_BYTES:
+        raise ValidationError({"supporting_document": "The document must be 5 MB or smaller."})
+    if upload.content_type not in ALLOWED_DOCUMENT_TYPES:
+        raise ValidationError({"supporting_document": "Only PDF, JPG or PNG documents are accepted."})
+    extension = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png"}[upload.content_type]
+    path = f"applications/{user_id}/{uuid.uuid4().hex}{extension}"
+    upload.seek(0)
+    supabase.storage.from_(PRIVATE_DOCUMENT_BUCKET).upload(
+        path=path,
+        file=upload.read(),
+        file_options={"content-type": upload.content_type, "upsert": "false"},
+    )
+    return path
+
+
+def _department_for_approval(application):
+    name = application.department_name.strip()
+    department = Department.objects.filter(name__iexact=name).first()
+    if department:
+        if not department.is_active:
+            department.is_active = True
+            department.save(update_fields=["is_active"])
+        return department
+    base_slug = slugify(name)[:170] or f"department-{uuid.uuid4().hex[:8]}"
+    slug = base_slug
+    while Department.objects.filter(slug=slug).exists():
+        slug = f"{base_slug[:180]}-{uuid.uuid4().hex[:6]}"
+    return Department.objects.create(
+        name=name,
+        slug=slug,
+        jurisdiction=application.jurisdiction,
+        city="",
+        state="",
+        is_active=True,
+    )
+
+
+class VerifiedDepartmentListView(APIView):
+    authentication_classes = [SupabaseAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        departments = Department.objects.filter(
+            is_active=True,
+            memberships__is_active=True,
+            memberships__user__is_active=True,
+        ).annotate(
+            complaint_count=Count("complaint_assignments", distinct=True)
+        ).distinct()
+        return Response(DepartmentSerializer(departments, many=True).data)
+
+
+class GovernmentApplicationSubmitView(APIView):
+    authentication_classes = [SupabaseAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        if not request.user.is_active or request.user.is_superuser:
+            raise PermissionDenied("This account cannot submit a government application.")
+        if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists():
+            raise ValidationError({"detail": "This account already has an active government membership."})
+        if GovernmentVerificationRequest.objects.filter(user=request.user, status=GovernmentVerificationRequest.Status.PENDING).exists():
+            raise ValidationError({"detail": "You already have a pending verification request."})
+
+        department_name = str(request.data.get("department_name", "")).strip()
+        official_email = str(request.data.get("official_email", "")).strip().lower()
+        phone = str(request.data.get("phone", "")).strip()
+        designation = str(request.data.get("designation", "")).strip()
+        jurisdiction = str(request.data.get("jurisdiction", "")).strip()
+        reason = str(request.data.get("reason", "")).strip()
+        if not department_name or len(department_name) > 180:
+            raise ValidationError({"department_name": "Enter a valid department name (maximum 180 characters)."})
+        if not official_email or len(official_email) > 254:
+            raise ValidationError({"official_email": "Enter the official email address."})
+        if not phone or len(phone) < 7 or len(phone) > 20:
+            raise ValidationError({"phone": "Enter a valid contact number including country code if needed."})
+        if not designation or len(designation) > 150:
+            raise ValidationError({"designation": "Enter your official designation."})
+
+        document_path = _upload_authorisation_document(request.FILES.get("supporting_document"), request.user.pk)
+        try:
+            with transaction.atomic():
+                application = GovernmentVerificationRequest.objects.create(
+                    user=request.user,
+                    department_name=department_name,
+                    official_email=official_email,
+                    phone=phone,
+                    designation=designation,
+                    jurisdiction=jurisdiction,
+                    reason=reason,
+                    supporting_document_path=document_path,
+                )
+                _audit(request, "government.application_submitted", application, {"department_name": department_name})
+        except Exception:
+            try:
+                supabase.storage.from_(PRIVATE_DOCUMENT_BUCKET).remove([document_path])
+            except Exception:
+                pass
+            raise
+
+        admin_email = getattr(settings, "GOVERNMENT_ADMIN_EMAIL", "")
+        if admin_email:
+            send_mail(
+                "ResolveNet: government verification request",
+                (
+                    f"A government verification request needs your review.\n\n"
+                    f"Applicant: {request.user.email}\nDepartment: {department_name}\n"
+                    f"Designation: {designation}\nOfficial email: {official_email}\n"
+                    f"Contact: {phone}\nJurisdiction: {jurisdiction or 'Not provided'}\n"
+                    "Sign in to ResolveNet with your Super Admin account and open Government Workspace to review the private authorisation document."
+                ),
+                settings.DEFAULT_FROM_EMAIL,
+                [admin_email],
+                fail_silently=False,
+            )
+        return Response({"id": application.id, "status": application.status, "message": "Your request has been submitted for manual review."}, status=status.HTTP_201_CREATED)
+
+
+class AdminVerificationQueueView(APIView):
+    authentication_classes = [SupabaseAuthentication]
+    permission_classes = [IsResolveNetSuperAdmin]
+
+    def get(self, request):
+        state = request.query_params.get("status", "pending")
+        qs = GovernmentVerificationRequest.objects.select_related("user", "department").order_by("created_at")
+        if state in GovernmentVerificationRequest.Status.values:
+            qs = qs.filter(status=state)
+        results = []
+        for item in qs:
+            document_url = None
+            if item.supporting_document_path:
+                signed = supabase.storage.from_(PRIVATE_DOCUMENT_BUCKET).create_signed_url(item.supporting_document_path, 600)
+                document_url = signed.get("signedURL") or signed.get("signedUrl")
+                if document_url and document_url.startswith("/"):
+                    document_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{document_url}"
+            results.append({
+                "id": item.id,
+                "user_id": item.user_id,
+                "email": item.user.email,
+                "department_name": item.department_name or (item.department.name if item.department else ""),
+                "official_email": item.official_email,
+                "phone": item.phone,
+                "designation": item.designation,
+                "jurisdiction": item.jurisdiction,
+                "reason": item.reason,
+                "document_url": document_url,
+                "status": item.status,
+                "created_at": item.created_at,
+            })
+        return Response(results)
+
+
+class AdminVerificationDecisionView(APIView):
+    authentication_classes = [SupabaseAuthentication]
+    permission_classes = [IsResolveNetSuperAdmin]
+
+    def post(self, request, request_id, decision):
+        if decision not in ("approve", "reject"):
+            raise ValidationError({"decision": "Decision must be approve or reject."})
+        with transaction.atomic():
+            application = get_object_or_404(
+                GovernmentVerificationRequest.objects.select_for_update().select_related("user", "department"),
+                pk=request_id,
+            )
+            if application.status != GovernmentVerificationRequest.Status.PENDING:
+                raise ValidationError({"detail": "This request has already been reviewed."})
+            if application.user_id == request.user.id:
+                raise PermissionDenied("A Super Admin cannot approve their own application.")
+
+            application.reviewed_by = request.user
+            application.reviewed_at = timezone.now()
+            application.review_note = str(request.data.get("review_note", "")).strip()[:500]
+            if decision == "approve":
+                department = application.department or _department_for_approval(application)
+                application.department = department
+                profile, _ = Profile.objects.get_or_create(user=application.user)
+                profile.role = Profile.Role.OFFICIAL
+                profile.save(update_fields=["role", "updated_at"])
+                DepartmentMembership.objects.update_or_create(
+                    user=application.user,
+                    department=department,
+                    defaults={"designation": application.designation, "is_active": True},
+                )
+                application.status = GovernmentVerificationRequest.Status.APPROVED
+            else:
+                application.status = GovernmentVerificationRequest.Status.REJECTED
+            application.save(update_fields=["department", "status", "reviewed_by", "reviewed_at", "review_note"])
+            _audit(request, f"government.application_{decision}d", application, {"department_name": application.department_name})
+
+        return Response({"status": application.status, "review_note": application.review_note})
