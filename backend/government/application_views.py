@@ -14,7 +14,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.authentication import SupabaseAuthentication
+from accounts.jwt_authentication import ResolveNetJWTAuthentication
 from accounts.models import Profile
 from feedback_main.supabase_storage import supabase
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest, GovernmentAuditLog
@@ -79,7 +79,7 @@ def _department_for_approval(application):
 
 
 class VerifiedDepartmentListView(APIView):
-    authentication_classes = [SupabaseAuthentication]
+    authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -155,7 +155,7 @@ class GovernmentApplicationSubmitView(APIView):
                 ),
                 settings.DEFAULT_FROM_EMAIL,
                 [admin_email],
-                fail_silently=False,
+                fail_silently=True,
             )
         return Response({"id": application.id, "status": application.status, "message": "Your request has been submitted for manual review."}, status=status.HTTP_201_CREATED)
 
