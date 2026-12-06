@@ -135,7 +135,7 @@ class GovernmentCollaboration(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["department", "post"], condition=Q(suggestion__isnull=True), name="unique_department_post_collab"),
-            models.UniqueConstraint(fields=["department", "suggestion"], condition=Q(suggestion__isnull=False), name="unique_department_suggestion_collab"),
+            models.UniqueConstraint(fields=["department", "suggestion"], condition=Q(suggestion__isnull=False), name="uniq_dept_suggestion_collab"),
         ]
 
 
