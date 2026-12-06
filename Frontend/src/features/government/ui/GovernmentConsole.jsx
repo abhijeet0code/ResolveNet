@@ -18,7 +18,7 @@ export default function GovernmentConsole() {
   const [requests, setRequests] = useState([]);
   const [dashboard, setDashboard] = useState(null);
   const [inbox, setInbox] = useState([]);
-  const [form, setForm] = useState({ department_name: "", official_email: "", phone: "", designation: "", jurisdiction: "", reason: "" });
+  const [form, setForm] = useState({ applicant_name: "", department_name: "", official_email: "", phone: "", designation: "", office_address: "", district: "", state: "", jurisdiction: "", reason: "" });
   const [document, setDocument] = useState(null);
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState(null);
@@ -62,7 +62,7 @@ export default function GovernmentConsole() {
     try {
       await axiosInstance.post("/api/government/apply/", data, { headers: { "Content-Type": "multipart/form-data" } });
       setNotice("Your application has been submitted. Government access remains disabled until a Super Admin verifies and approves it.");
-      setForm({ department_name: "", official_email: "", phone: "", designation: "", jurisdiction: "", reason: "" });
+      setForm({ applicant_name: "", department_name: "", official_email: "", phone: "", designation: "", office_address: "", district: "", state: "", jurisdiction: "", reason: "" });
       setDocument(null);
     } catch (error) {
       const payload = error.response?.data;
@@ -118,8 +118,9 @@ export default function GovernmentConsole() {
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
                   <div className="space-y-2 min-w-0">
                     <h3 className="font-semibold text-text-primary">{item.department_name}</h3>
-                    <p className="text-sm text-text-primary">{item.designation} · {item.email}</p>
-                    <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm"><div><dt className="text-text-muted">Official email</dt><dd className="text-text-secondary">{item.official_email}</dd></div><div><dt className="text-text-muted">Contact number</dt><dd className="text-text-secondary">{item.phone}</dd></div><div><dt className="text-text-muted">Jurisdiction</dt><dd className="text-text-secondary">{item.jurisdiction || "Not provided"}</dd></div><div><dt className="text-text-muted">Submitted</dt><dd className="text-text-secondary">{new Date(item.created_at).toLocaleString()}</dd></div></dl>
+                    <p className="text-sm text-text-primary">{item.applicant_name} · {item.designation}</p>
+                    <p className="text-xs text-text-muted">ResolveNet account: {item.email}</p>
+                    <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm"><div><dt className="text-text-muted">Official email</dt><dd className="text-text-secondary">{item.official_email}</dd></div><div><dt className="text-text-muted">Contact number</dt><dd className="text-text-secondary">{item.phone}</dd></div><div><dt className="text-text-muted">Office address</dt><dd className="text-text-secondary">{item.office_address}</dd></div><div><dt className="text-text-muted">District / State</dt><dd className="text-text-secondary">{item.district}, {item.state}</dd></div><div><dt className="text-text-muted">Jurisdiction</dt><dd className="text-text-secondary">{item.jurisdiction || "Not provided"}</dd></div><div><dt className="text-text-muted">Submitted</dt><dd className="text-text-secondary">{new Date(item.created_at).toLocaleString()}</dd></div></dl>
                     {item.reason && <p className="text-sm text-text-secondary">{item.reason}</p>}
                     {item.document_url ? <a href={item.document_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">View authorisation document <ExternalLink size={14}/></a> : <p className="text-sm text-error">Document link unavailable. Check private storage configuration.</p>}
                   </div>
@@ -140,11 +141,14 @@ export default function GovernmentConsole() {
           <div className="max-w-2xl">
             <div className={cardClass + " mb-4"}><div className="flex items-center gap-2 text-text-primary"><ShieldCheck size={20}/><h2 className="font-semibold">Government account verification</h2></div><p className="text-sm text-text-secondary mt-2">Enter your department exactly as it appears on the authorisation letter. A department is added to ResolveNet only after a Super Admin approves an application. Approval grants access to the department workspace; it does not grant Super Admin privileges.</p></div>
             <form onSubmit={submitApplication} className={cardClass + " space-y-4"}>
+              <div><label className={labelClass}>Full name (as on authorisation)</label><input required maxLength={120} className={inputClass} value={form.applicant_name} onChange={(e) => setForm({...form, applicant_name:e.target.value})} placeholder="Your full legal name"/></div>
               <div><label className={labelClass}>Department / Government organisation</label><input required maxLength={180} className={inputClass} value={form.department_name} onChange={(e) => setForm({...form, department_name:e.target.value})} placeholder="Enter the full official department name"/></div>
               <div><label className={labelClass}>Your designation</label><input required maxLength={150} className={inputClass} value={form.designation} onChange={(e) => setForm({...form, designation:e.target.value})} placeholder="e.g. Municipal Engineer"/></div>
               <div className="grid sm:grid-cols-2 gap-4"><div><label className={labelClass}>Official email</label><input required type="email" className={inputClass} value={form.official_email} onChange={(e) => setForm({...form, official_email:e.target.value})} placeholder="name@department.gov.in"/></div><div><label className={labelClass}>Contact number</label><input required type="tel" maxLength={20} className={inputClass} value={form.phone} onChange={(e) => setForm({...form, phone:e.target.value})} placeholder="+91 98765 43210"/></div></div>
-              <div><label className={labelClass}>Jurisdiction</label><input className={inputClass} value={form.jurisdiction} onChange={(e) => setForm({...form, jurisdiction:e.target.value})} placeholder="City, district or state"/></div>
-              <div><label className={labelClass}>Role and responsibilities</label><textarea rows={3} className={inputClass} value={form.reason} onChange={(e) => setForm({...form, reason:e.target.value})} placeholder="Briefly describe your official responsibilities"/></div>
+              <div><label className={labelClass}>Office address</label><input required maxLength={250} className={inputClass} value={form.office_address} onChange={(e) => setForm({...form, office_address:e.target.value})} placeholder="Official office building, street and locality"/></div>
+              <div className="grid sm:grid-cols-2 gap-4"><div><label className={labelClass}>District</label><input required maxLength={100} className={inputClass} value={form.district} onChange={(e) => setForm({...form, district:e.target.value})} placeholder="District"/></div><div><label className={labelClass}>State</label><input required maxLength={100} className={inputClass} value={form.state} onChange={(e) => setForm({...form, state:e.target.value})} placeholder="State"/></div></div>
+              <div><label className={labelClass}>Jurisdiction (if different)</label><input className={inputClass} value={form.jurisdiction} onChange={(e) => setForm({...form, jurisdiction:e.target.value})} placeholder="Area, ward, block or region"/></div>
+              <div><label className={labelClass}>Official responsibilities and reason for access</label><textarea required minLength={30} maxLength={2000} rows={4} className={inputClass} value={form.reason} onChange={(e) => setForm({...form, reason:e.target.value})} placeholder="Explain your role, responsibilities and why you need to manage complaints for this department (minimum 30 characters)"/></div>
               <div><label className={labelClass}>Authorisation document</label><input required type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setDocument(e.target.files?.[0] || null)} className={inputClass + " file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm"}/><p className="text-xs text-text-muted mt-1">Upload the signed permission letter from your department head (PDF, JPG or PNG; maximum 5 MB). It is stored privately and visible only to Super Admin reviewers.</p>{document && <p className="text-xs text-text-secondary mt-1">Selected: {document.name}</p>}</div>
               <button type="submit" disabled={submitting} className="rounded-lg bg-primary text-white px-5 py-2.5 text-sm font-medium hover:opacity-90 disabled:opacity-60">{submitting ? "Submitting…" : "Submit for verification"}</button>
             </form>
