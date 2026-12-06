@@ -21,7 +21,7 @@ class Migration(migrations.Migration):
             constraint=models.UniqueConstraint(
                 fields=("department", "suggestion"),
                 condition=Q(suggestion__isnull=False),
-                name="unique_department_suggestion_collab",
+                name="uniq_dept_suggestion_collab",
             ),
         ),
     ]
