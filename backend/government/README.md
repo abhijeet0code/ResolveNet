@@ -16,7 +16,7 @@ This app provides manual government affiliation verification, department-scoped 
 
 1. In Supabase Storage, create a bucket named `verification-documents` and set it to **Private**. Do not make this bucket public.
 2. Set `GOVERNMENT_ADMIN_EMAIL` in the backend `.env` to the administrator inbox.
-3. Configure `DEFAULT_FROM_EMAIL` and SMTP variables (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`) so Django can send notifications.
+3. Configure `DEFAULT_FROM_EMAIL`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, and `EMAIL_USE_SSL` in `.env`. In local `DEBUG=True`, Django uses the console backend by default, so the verification notification appears in the backend terminal. Production defaults to SMTP and must have valid provider credentials.
 4. Run `python manage.py migrate`.
 5. Ensure the Super Admin account is provisioned through `python manage.py createsuperuser`. Public registration cannot grant Super Admin privileges.
 
