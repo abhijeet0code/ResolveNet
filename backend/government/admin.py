@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib import admin
 
 from .permissions import is_the_only_active_superuser
