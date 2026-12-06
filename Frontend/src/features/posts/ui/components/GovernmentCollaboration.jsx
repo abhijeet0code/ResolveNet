@@ -22,6 +22,7 @@ export default function GovernmentCollaborateButton({ post, suggestion = null, o
   const user = useSelector((state) => state.auth?.user);
   const isOfficialAccount = user?.profile?.role === "official";
   const [departments, setDepartments] = useState([]);
+  const [taggedDepartments, setTaggedDepartments] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
@@ -39,11 +40,11 @@ export default function GovernmentCollaborateButton({ post, suggestion = null, o
         const assigned = new Set((post?.government_departments || []).map((item) => String(item.id)));
         const already = new Set((suggestion?.government_collaborations || post?.government_collaborations || [])
           .map((item) => String(item.department_id)));
-        setDepartments((data.departments || []).filter((item) =>
-          assigned.has(String(item.id)) && !already.has(String(item.id))
-        ));
+        const tagged = (data.departments || []).filter((item) => assigned.has(String(item.id)));
+        setTaggedDepartments(tagged);
+        setDepartments(tagged.filter((item) => !already.has(String(item.id))));
       })
-      .catch(() => { if (active) setDepartments([]); })
+      .catch(() => { if (active) { setDepartments([]); setTaggedDepartments([]); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [isOfficialAccount, post?.id, post?.government_departments, post?.government_collaborations, suggestion?.id, suggestion?.government_collaborations]);
@@ -55,7 +56,7 @@ export default function GovernmentCollaborateButton({ post, suggestion = null, o
     }
   }, [departments, departmentId]);
 
-  if (!isOfficialAccount || loading || departments.length === 0) return null;
+  if (!isOfficialAccount || loading || taggedDepartments.length === 0) return null;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -80,13 +81,16 @@ export default function GovernmentCollaborateButton({ post, suggestion = null, o
   };
 
   return (
-    <div className="mt-2">
-      {!open ? (
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {taggedDepartments.map((department) => <span key={department.id} className="rounded-full bg-secondary px-3 py-1 text-xs text-text-secondary">{department.name}{department.jurisdiction ? " · " + department.jurisdiction : ""}</span>)}
+      </div>
+      {departments.length > 0 && !open ? (
         <button type="button" onClick={() => setOpen(true)}
           className="inline-flex items-center gap-2 rounded-full border border-primary/30 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5">
           <Handshake className="h-4 w-4" /> Collaborate
         </button>
-      ) : (
+      ) : departments.length > 0 ? (
         <form onSubmit={submit} className="space-y-3 rounded-xl border border-border bg-surface p-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-text-primary"><Building2 className="h-4 w-4"/> Department collaboration</div>
           <label className="block text-xs font-medium text-text-secondary">Your assigned department
@@ -106,7 +110,7 @@ export default function GovernmentCollaborateButton({ post, suggestion = null, o
             <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-border px-4 py-2 text-xs text-text-secondary">Cancel</button>
           </div>
         </form>
-      )}
+      ) : null}
       {notice && !open && <p role="status" className="mt-2 text-xs text-text-secondary"><CheckCircle2 className="mr-1 inline h-3.5 w-3.5"/>{notice}</p>}
     </div>
   );
