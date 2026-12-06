@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
@@ -173,7 +174,11 @@ class CollaborationCreateView(APIView):
         ).exists()
         if duplicate:
             raise ValidationError({"detail": "This department has already recorded its collaboration on this item."})
-        collaboration = serializer.save(created_by=request.user, status=GovernmentCollaboration.Status.ACCEPTED)
+        try:
+            with transaction.atomic():
+                collaboration = serializer.save(created_by=request.user, status=GovernmentCollaboration.Status.ACCEPTED)
+        except IntegrityError:
+            raise ValidationError({"detail": "This department has already recorded its collaboration on this item."})
         audit(request, "collaboration.created", collaboration)
         return Response(CollaborationSerializer(collaboration).data, status=status.HTTP_201_CREATED)
 
