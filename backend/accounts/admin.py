@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 
-from government.permissions import is_the_only_active_superuser
+from government.permissions import is_resolvenet_superadmin
 
 from .models import Profile
 
@@ -13,7 +13,7 @@ class DesignatedAdminUserViewOnly(UserAdmin):
     """No superuser can create/promote accounts through the Django Admin UI."""
 
     def _is_designated_admin(self, request):
-        return is_the_only_active_superuser(request.user)
+        return is_resolvenet_superadmin(request.user)
 
     def has_module_permission(self, request):
         return self._is_designated_admin(request)
