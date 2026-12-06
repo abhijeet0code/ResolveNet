@@ -17,7 +17,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.jwt_authentication import ResolveNetJWTAuthentication
-from .permissions import has_single_active_superuser
+from .permissions import has_configured_superadmin
 from accounts.models import Profile
 from feedback_main.supabase_storage import supabase
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest, GovernmentAuditLog
@@ -130,9 +130,9 @@ class GovernmentApplicationSubmitView(APIView):
     def post(self, request):
         if not request.user.is_active or request.user.is_superuser:
             raise PermissionDenied("This account cannot submit a government application.")
-        if not has_single_active_superuser():
+        if not has_configured_superadmin():
             return Response(
-                {"detail": "Government verification is temporarily unavailable because the platform does not have exactly one active Super Admin."},
+                {"detail": "Government verification is temporarily unavailable because no designated active Super Admin is configured."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists():
