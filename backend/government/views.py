@@ -136,7 +136,22 @@ class OfficialResponseCreateView(APIView):
 
 class CollaborationCreateView(APIView):
     authentication_classes = JWT_AUTH
-    permission_classes = [IsVerifiedGovernmentOfficial]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        qs = GovernmentCollaboration.objects.filter(
+            status__in=[GovernmentCollaboration.Status.ACCEPTED, GovernmentCollaboration.Status.PLANNING,
+                        GovernmentCollaboration.Status.IMPLEMENTATION, GovernmentCollaboration.Status.COMPLETED],
+            department__is_active=True,
+            post__status=Post.Status.PUBLISHED,
+        ).select_related("department", "post", "suggestion")
+        post_id = request.query_params.get("post")
+        suggestion_id = request.query_params.get("suggestion")
+        if post_id:
+            qs = qs.filter(post_id=post_id)
+        if suggestion_id:
+            qs = qs.filter(suggestion_id=suggestion_id)
+        return Response(CollaborationSerializer(qs, many=True).data)
 
     def post(self, request):
         serializer = CollaborationSerializer(data=request.data)
@@ -146,11 +161,19 @@ class CollaborationCreateView(APIView):
             department=department, department__is_active=True, is_active=True
         ).exists():
             raise PermissionDenied("You are not a member of the selected department.")
+        suggestion = serializer.validated_data.get("suggestion")
+        if suggestion and (suggestion.parent_id is not None or suggestion.post_id != serializer.validated_data["post"].id):
+            raise ValidationError({"suggestion": "Collaboration is available only on a top-level suggestion belonging to this complaint."})
         if not PostDepartmentAssignment.objects.filter(
             post=serializer.validated_data["post"], department=department, department__is_active=True
         ).exists():
             raise PermissionDenied("The selected department must be assigned to this complaint before collaborating.")
-        collaboration = serializer.save(created_by=request.user)
+        duplicate = GovernmentCollaboration.objects.filter(
+            department=department, post=serializer.validated_data["post"], suggestion=suggestion
+        ).exists()
+        if duplicate:
+            raise ValidationError({"detail": "This department has already recorded its collaboration on this item."})
+        collaboration = serializer.save(created_by=request.user, status=GovernmentCollaboration.Status.ACCEPTED)
         audit(request, "collaboration.created", collaboration)
         return Response(CollaborationSerializer(collaboration).data, status=status.HTTP_201_CREATED)
 
