@@ -13,7 +13,8 @@ function Metric({ label, value, icon: Icon }) {
 
 export default function GovernmentConsole() {
   const user = useSelector((state) => state.auth.user);
-  const isSuperAdmin = Boolean(user?.is_superuser);
+  const isSuperAdmin = Boolean(user?.can_review_government_requests);
+  const isOtherSuperuser = Boolean(user?.is_superuser && !isSuperAdmin);
   const isOfficial = user?.profile?.role === "official";
   const [requests, setRequests] = useState([]);
   const [dashboard, setDashboard] = useState(null);
@@ -104,13 +105,18 @@ export default function GovernmentConsole() {
       <div className="max-w-6xl mx-auto space-y-6">
         <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div><div className="flex items-center gap-2 text-text-primary"><Building2 size={22}/><h1 className="text-xl font-semibold">Government Workspace</h1></div><p className="text-sm text-text-secondary mt-1">Department verification and public-service coordination</p></div>
-          {isSuperAdmin && <span className="inline-flex items-center gap-1.5 rounded-full bg-primary text-white px-3 py-1 text-xs font-medium"><ShieldCheck size={14}/> Super Admin</span>}
+          {isSuperAdmin && <span className="inline-flex items-center gap-1.5 rounded-full bg-primary text-white px-3 py-1 text-xs font-medium"><ShieldCheck size={14}/> Designated Super Admin</span>}
           {isOfficial && <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary text-text-primary px-3 py-1 text-xs font-medium"><BadgeCheck size={14}/> Verified Official</span>}
         </header>
 
         {notice && <div role="status" className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">{notice}</div>}
 
-        {isSuperAdmin ? (
+        {isOtherSuperuser ? (
+          <div className={cardClass}>
+            <h2 className="font-semibold text-text-primary">Government verification access is restricted</h2>
+            <p className="text-sm text-text-secondary mt-2">This account is a Django superuser, but it is not the single administrator configured to review government applications. Sign in with the designated ResolveNet Super Admin account.</p>
+          </div>
+        ) : isSuperAdmin ? (
           <div className="space-y-4">
             <div><h2 className="text-base font-semibold text-text-primary">Pending verification applications</h2><p className="text-sm text-text-secondary mt-1">Review the applicant's identity, official contact details and signed authorisation document before approving access.</p></div>
             {requests.length === 0 ? <div className={cardClass}><p className="text-sm text-text-secondary">There are no pending applications.</p></div> : requests.map((item) => (
