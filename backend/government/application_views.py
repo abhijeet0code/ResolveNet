@@ -251,10 +251,13 @@ class AdminVerificationQueueView(APIView):
         for item in qs:
             document_url = None
             if item.supporting_document_path:
-                signed = supabase.storage.from_(PRIVATE_DOCUMENT_BUCKET).create_signed_url(item.supporting_document_path, 600)
-                document_url = signed.get("signedURL") or signed.get("signedUrl")
-                if document_url and document_url.startswith("/"):
-                    document_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{document_url}"
+                try:
+                    signed = supabase.storage.from_(PRIVATE_DOCUMENT_BUCKET).create_signed_url(item.supporting_document_path, 600)
+                    document_url = signed.get("signedURL") or signed.get("signedUrl")
+                    if document_url and document_url.startswith("/"):
+                        document_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{document_url}"
+                except Exception:
+                    document_url = None
             results.append({
                 "id": item.id,
                 "user_id": item.user_id,
@@ -292,6 +295,8 @@ class AdminVerificationDecisionView(APIView):
                 raise ValidationError({"detail": "This request has already been reviewed."})
             if application.user_id == request.user.id:
                 raise PermissionDenied("A Super Admin cannot approve their own application.")
+            if decision == "approve" and not application.supporting_document_path:
+                raise ValidationError({"detail": "An application cannot be approved without its signed authorisation document."})
 
             application.reviewed_by = request.user
             application.reviewed_at = timezone.now()
