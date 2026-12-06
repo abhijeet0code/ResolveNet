@@ -186,6 +186,15 @@ class GovernmentWorkspaceFeatureTests(TestCase):
             post=self.post,
             created_by=self.official,
         ).exists())
+        duplicate = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "title": "Duplicate road repair coordination",
+            "description": "A second collaboration by the same department must be rejected.",
+        }, format="json")
+        self.assertEqual(duplicate.status_code, 400)
+        public_list = self.client.get(f"/api/government/collaborations/?post={self.post.id}")
+        self.assertEqual(public_list.status_code, 200)
+        self.assertEqual(len(public_list.data), 1)
 
     def test_department_collaboration_can_be_created_for_top_level_suggestion(self):
         suggestion = Suggestion.objects.create(
