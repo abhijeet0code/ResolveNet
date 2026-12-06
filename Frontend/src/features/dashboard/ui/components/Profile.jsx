@@ -118,11 +118,12 @@ const Profile = () => {
               <p className="text-sm text-text-secondary">
                 @{profile?.username || "username"}
               </p>
+              {profile?.occupation && <p className="text-xs text-text-muted mt-1">Occupation: {profile.occupation.replaceAll("_", " ")}</p>}
             </div>
 
             <div className="flex items-center gap-2">
               <button
-                onClick={() => navigate("/dashboard/profilesetup")}
+                onClick={() => navigate("/dashboard/profile-setup")}
                 className="bg-primary hover:bg-primary-light text-white text-sm font-medium rounded-md px-4 py-2 transition-colors"
               >
                 Edit Profile
