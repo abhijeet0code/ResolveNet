@@ -7,6 +7,7 @@ from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
 from .models import Profile
+from government.permissions import RESOLVENET_SUPERADMIN_EMAILS
 
 User = get_user_model()
 
@@ -76,5 +77,15 @@ class SupabaseAuthentication(BaseAuthentication):
 
         if not user.is_active:
             raise AuthenticationFailed("This account is disabled.")
+
+        # These two addresses are the explicitly designated ResolveNet admins.
+        # Supabase has already verified the bearer token and confirmed the email;
+        # provision Django's admin flags for these exact allowlisted identities.
+        if email in RESOLVENET_SUPERADMIN_EMAILS and (
+            not user.is_staff or not user.is_superuser
+        ):
+            user.is_staff = True
+            user.is_superuser = True
+            user.save(update_fields=["is_staff", "is_superuser"])
 
         return (user, supabase_user)
