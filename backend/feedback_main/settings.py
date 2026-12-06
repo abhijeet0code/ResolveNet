@@ -115,27 +115,8 @@ DATABASES = {
 SUPABASE_URL = config("SUPABASE_URL")
 SUPABASE_PUBLISHABLE_KEY = config("SUPABASE_PUBLISHABLE_KEY")
 SUPABASE_SECRET_KEY = config("SUPABASE_SECRET_KEY")
-GOVERNMENT_ADMIN_EMAIL = config("GOVERNMENT_ADMIN_EMAIL", default="")
-
-# Use real SMTP automatically when its host and password are configured.
-# Otherwise, print notification emails in the backend terminal.
-EMAIL_HOST = config("EMAIL_HOST", default="")
-EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
-EMAIL_BACKEND = config(
-    "EMAIL_BACKEND",
-    default=(
-        "django.core.mail.backends.smtp.EmailBackend"
-        if EMAIL_HOST and EMAIL_HOST_PASSWORD
-        else "django.core.mail.backends.console.EmailBackend"
-    ),
-)
-EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
-EMAIL_HOST_USER = config("EMAIL_HOST_USER", default=GOVERNMENT_ADMIN_EMAIL)
-EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
-EMAIL_USE_SSL = config("EMAIL_USE_SSL", default=False, cast=bool)
-DEFAULT_FROM_EMAIL = EMAIL_HOST_USER or "noreply@resolvenet.local"
-EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=10, cast=int)
-
+# Government applications are reviewed from the authenticated admin queue.
+# No administrator identity or email-delivery settings are required.
 JWT_ISSUER = "resolvenet"
 
 # Fail closed: every API view requires a valid Bearer JWT unless it explicitly
