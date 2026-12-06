@@ -1,31 +1,45 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from rest_framework.permissions import BasePermission
 
 
 User = get_user_model()
 
+# Government verification is a high-impact administrative action. Keep the
+# allowlist explicit and require Django's server-side superuser + staff flags.
+# A matching email alone never grants administrative privileges.
+RESOLVENET_SUPERADMIN_EMAILS = frozenset({
+    "abhijeetsingh2305k@gmail.com",
+    "abhijeetsingh0code@gmail.com",
+})
 
-def has_single_active_superuser():
-    """Check that exactly one active Django superuser/staff account exists."""
-    return User.objects.filter(is_active=True, is_superuser=True).count() == 1
+
+def has_configured_superadmin():
+    """Return whether at least one active, allowlisted Django superuser exists."""
+    return User.objects.filter(
+        is_active=True,
+        is_staff=True,
+        is_superuser=True,
+        email__in=RESOLVENET_SUPERADMIN_EMAILS,
+    ).exists()
 
 
-def is_the_only_active_superuser(user):
-    """Return true only for the sole active Django superuser/staff account."""
+def is_resolvenet_superadmin(user):
+    """Only the two explicitly designated accounts can review government requests."""
     if not user or not user.is_authenticated or not user.is_active:
         return False
-    if not user.is_superuser or not user.is_staff:
+    if not user.is_staff or not user.is_superuser:
         return False
-    return has_single_active_superuser()
+    return (user.email or "").strip().lower() in RESOLVENET_SUPERADMIN_EMAILS
 
 
 class IsResolveNetSuperAdmin(BasePermission):
-    """Only the one active Django Super Admin can review applications."""
+    """Restrict government verification review to the two designated admins."""
 
-    message = "Only the single ResolveNet Super Admin can perform this action."
+    message = "Only a designated ResolveNet Super Admin can perform this action."
 
     def has_permission(self, request, view):
-        return is_the_only_active_superuser(request.user)
+        return is_resolvenet_superadmin(request.user)
 
 
 class IsVerifiedGovernmentOfficial(BasePermission):
