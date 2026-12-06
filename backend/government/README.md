@@ -8,7 +8,7 @@ This module provides manual government-affiliation verification, department-scop
 - Anonymous users cannot submit applications. Each account may have only one pending application.
 - Applications are rate-limited to three submissions per account per day and ten per IP address per day.
 - Exactly one active Django Super Admin account is allowed to review applications. The API requires the requester to be an active Django superuser/staff account and checks that exactly one active superuser/staff account exists in the database.
-- If a second active superuser is created, all review access fails closed until that extra account is disabled or demoted. Django User Admin is read-only and cannot create or promote accounts through the web interface.
+- If there are zero or multiple active superusers, new applications are temporarily rejected and all review access fails closed until exactly one account remains. Django User Admin is read-only and cannot create or promote accounts through the web interface.
 - No administrator email, government email, SMTP host, or SMTP password is required in the environment file.
 
 ## Application form details
