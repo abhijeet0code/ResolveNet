@@ -8,6 +8,8 @@ from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
 from accounts.models import Profile
+from rest_framework.exceptions import ValidationError
+from .application_views import _upload_authorisation_document
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest
 
 User = get_user_model()
@@ -210,6 +212,15 @@ class GovernmentVerificationWorkflowTests(TestCase):
         )
         self.assertEqual(response.status_code, 401)
         self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
+
+    def test_document_mime_spoofing_is_rejected_by_file_signature(self):
+        fake_pdf = SimpleUploadedFile(
+            "fake.pdf",
+            b"This is not a PDF file",
+            content_type="application/pdf",
+        )
+        with self.assertRaises(ValidationError):
+            _upload_authorisation_document(fake_pdf, self.applicant.pk)
 
     def test_incomplete_application_is_rejected_before_document_upload(self):
         self.authenticate(self.applicant)
