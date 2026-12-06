@@ -119,7 +119,14 @@ class PostCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        department = get_object_or_404(\n            Department.objects.filter(is_active=True, memberships__is_active=True, memberships__user__is_active=True).distinct(),\n            pk=request.data.get("department"),\n        )
+        department = get_object_or_404(
+            Department.objects.filter(
+                is_active=True,
+                memberships__is_active=True,
+                memberships__user__is_active=True,
+            ).distinct(),
+            pk=request.data.get("department"),
+        )
 
         post = None
         uploaded_paths = []
