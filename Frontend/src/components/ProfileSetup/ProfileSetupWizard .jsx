@@ -306,7 +306,18 @@ const ProfileSetupWizard = ({ isEdit = false }) => {
       if (isEdit) {
         await axiosInstance.patch("/api/auth/profile/", profilePayload);
       } else {
-        await axiosInstance.post("/api/auth/profile/", profilePayload);
+        try {
+          await axiosInstance.post("/api/auth/profile/", profilePayload);
+        } catch (profileError) {
+          if (
+            profileError.response?.status === 400 &&
+            profileError.response?.data?.message === "Profile already exists."
+          ) {
+            await axiosInstance.patch("/api/auth/profile/", profilePayload);
+          } else {
+            throw profileError;
+          }
+        }
       }
 
       if (avatarFile) {
