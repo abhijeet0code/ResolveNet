@@ -90,14 +90,16 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertEqual(self.applicant.profile.role, Profile.Role.OFFICIAL)
 
     def test_public_profile_does_not_expose_private_contact_fields(self):
-        profile = Profile.objects.create(
-            user=self.applicant,
+        profile = Profile.objects.create(user=self.applicant)
+        # Avoid invoking the profile-embedding signal; this test covers public-field exposure only.
+        Profile.objects.filter(pk=profile.pk).update(
             username="public-official",
             full_name="Public Official",
             phone="+91 9876543210",
             city="Gorakhpur",
             state="Uttar Pradesh",
         )
+        profile.refresh_from_db()
         self.authenticate(self.applicant)
         response = self.client.get(f"/api/auth/profiles/{self.applicant.pk}/")
 
