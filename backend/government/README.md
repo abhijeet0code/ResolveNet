@@ -9,7 +9,7 @@ This module provides manual government-affiliation verification, department-scop
 - Applications are rate-limited to three submissions per account per day and ten per IP address per day.
 - Exactly one active Django Super Admin account is allowed to review applications. The API requires the requester to be an active Django superuser/staff account and checks that exactly one active superuser/staff account exists in the database.
 - If there are zero or multiple active superusers, new applications are temporarily rejected and all review access fails closed until exactly one account remains. Django User Admin is read-only and cannot create or promote accounts through the web interface.
-- No administrator email, government email, SMTP host, or SMTP password is required in the environment file.
+- No administrator email, government official email, SMTP host, or SMTP password is required for government verification. Optional SMTP settings are retained only for existing department complaint-alert emails; leave them unset if you do not need those alerts.
 
 ## Application form details
 
@@ -46,7 +46,7 @@ The document accepts PDF, JPG or PNG, maximum 5 MB. The server checks the file s
 
 ## Environment variables
 
-No government-verification-specific email variables are needed. Keep only the existing application settings for Django, PostgreSQL and Supabase. Do not put the applicant's official email or the administrator's email in the environment file.
+No government-verification-specific email variables are needed. Keep the existing application settings for Django, PostgreSQL and Supabase. Do not put the applicant's official email or the administrator's email in the environment file. Optional EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, EMAIL_PORT and EMAIL_USE_TLS settings are only for existing complaint-assignment email alerts; they are not used to identify the Super Admin or review government applications.
 
 ## Setup
 
