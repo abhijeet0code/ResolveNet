@@ -50,7 +50,8 @@ const governmentFields = [
     },
   },
   {
-    name: "phone",
+    name: "official_phone",
+    apiName: "phone",
     label: "Official contact number",
     placeholder: "+91 98765 43210",
     rules: {
@@ -79,7 +80,8 @@ const governmentFields = [
     rules: { required: "Enter your district.", maxLength: 100 },
   },
   {
-    name: "state",
+    name: "office_state",
+    apiName: "state",
     label: "State",
     placeholder: "Enter state",
     rules: { required: "Enter your state.", maxLength: 100 },
@@ -97,10 +99,10 @@ const governmentRequiredFields = [
   "department_name",
   "designation",
   "official_email",
-  "phone",
+  "official_phone",
   "office_address",
   "district",
-  "state",
+  "office_state",
   "reason",
   "supporting_document",
 ];
@@ -317,8 +319,8 @@ const ProfileSetupWizard = ({ isEdit = false }) => {
 
       if (isGovernmentApplicant) {
         const application = new FormData();
-        governmentFields.forEach(({ name }) => {
-          application.append(name, data[name] || "");
+        governmentFields.forEach(({ name, apiName }) => {
+          application.append(apiName || name, data[name] || "");
         });
         application.append("reason", data.reason);
         application.append("supporting_document", data.supporting_document[0]);
