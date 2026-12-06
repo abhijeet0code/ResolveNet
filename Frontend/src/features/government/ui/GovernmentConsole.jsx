@@ -131,7 +131,7 @@ export default function GovernmentConsole() {
                     {item.document_url ? <a href={item.document_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">View authorisation document <ExternalLink size={14}/></a> : <p className="text-sm text-error">Document link unavailable. Check private storage configuration.</p>}
                   </div>
                   <div className="flex gap-2 shrink-0">
-                    <button disabled={busyId === item.id} onClick={() => decide(item.id, "approve")} className="inline-flex items-center gap-1.5 rounded-lg bg-primary text-white px-4 py-2 text-sm disabled:opacity-50"><CheckCircle2 size={15}/> Approve</button>
+                    <button disabled={busyId === item.id || !item.document_url} onClick={() => decide(item.id, "approve")} className="inline-flex items-center gap-1.5 rounded-lg bg-primary text-white px-4 py-2 text-sm disabled:opacity-50"><CheckCircle2 size={15}/> Approve</button>
                     <button disabled={busyId === item.id} onClick={() => decide(item.id, "reject")} className="inline-flex items-center gap-1.5 rounded-lg border border-border text-text-primary px-4 py-2 text-sm disabled:opacity-50"><XCircle size={15}/> Reject</button>
                   </div>
                 </div>
