@@ -1,41 +1,34 @@
 import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import { BadgeCheck, Building2, CheckCircle2, Clock3, FileText, ShieldCheck, XCircle } from "lucide-react";
+import { BadgeCheck, Building2, CheckCircle2, Clock3, FileText, ShieldCheck, XCircle, ExternalLink } from "lucide-react";
 import axiosInstance from "../../../config/axiosInstance";
 
-const cardClass = "bg-surface border border-border rounded-xl p-4";
-const inputClass = "w-full bg-surface border border-border rounded-lg px-3 py-2 text-sm text-text-primary outline-none focus:border-accent";
+const cardClass = "bg-surface border border-border rounded-xl p-5";
+const inputClass = "w-full bg-surface border border-border rounded-lg px-3 py-2.5 text-sm text-text-primary outline-none focus:border-accent";
+const labelClass = "block text-sm font-medium text-text-secondary mb-1.5";
 
 function Metric({ label, value, icon: Icon }) {
-  return (
-    <div className={cardClass}>
-      <div className="flex items-center justify-between text-text-secondary">
-        <span className="text-sm">{label}</span>
-        <Icon size={18} />
-      </div>
-      <p className="text-2xl font-semibold text-text-primary mt-3">{value ?? "—"}</p>
-    </div>
-  );
+  return <div className={cardClass}><div className="flex items-center justify-between text-text-secondary"><span className="text-sm">{label}</span><Icon size={18}/></div><p className="text-2xl font-semibold text-text-primary mt-3">{value ?? "—"}</p></div>;
 }
 
 export default function GovernmentConsole() {
   const user = useSelector((state) => state.auth.user);
-  const isSuperAdmin = Boolean(user?.is_superuser);
+  const isSuperAdmin = Boolean(user?.can_review_government_requests);
+  const isOtherSuperuser = Boolean(user?.is_superuser && !isSuperAdmin);
   const isOfficial = user?.profile?.role === "official";
-  const [departments, setDepartments] = useState([]);
   const [requests, setRequests] = useState([]);
   const [dashboard, setDashboard] = useState(null);
   const [inbox, setInbox] = useState([]);
-  const [form, setForm] = useState({ department: "", official_email: "", designation: "", jurisdiction: "", reason: "" });
+  const [form, setForm] = useState({ applicant_name: "", department_name: "", official_email: "", phone: "", designation: "", office_address: "", district: "", state: "", jurisdiction: "", reason: "" });
+  const [document, setDocument] = useState(null);
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
     setLoading(true);
     try {
-      const deptRes = await axiosInstance.get("/api/government/departments/");
-      setDepartments(deptRes.data);
       if (isSuperAdmin) {
         const res = await axiosInstance.get("/api/government/admin/verification-requests/?status=pending");
         setRequests(res.data);
@@ -48,7 +41,7 @@ export default function GovernmentConsole() {
         setInbox(complaints.data);
       }
     } catch (error) {
-      setNotice(error.response?.data?.detail || "Unable to load government information. Please sign in again or contact an administrator.");
+      setNotice(error.response?.data?.detail || "Unable to load government information. Please sign in again.");
     } finally {
       setLoading(false);
     }
@@ -58,12 +51,25 @@ export default function GovernmentConsole() {
 
   const submitApplication = async (event) => {
     event.preventDefault();
+    if (!document) {
+      setNotice("Upload the signed authorisation document before submitting.");
+      return;
+    }
+    const data = new FormData();
+    Object.entries(form).forEach(([key, value]) => data.append(key, value));
+    data.append("supporting_document", document);
+    setSubmitting(true);
     setNotice("");
     try {
-      await axiosInstance.post("/api/government/apply/", form);
-      setNotice("Your verification request has been submitted. Government access stays disabled until a ResolveNet Super Admin approves it.");
+      await axiosInstance.post("/api/government/apply/", data, { headers: { "Content-Type": "multipart/form-data" } });
+      setNotice("Your application has been submitted. Government access remains disabled until a Super Admin verifies and approves it.");
+      setForm({ applicant_name: "", department_name: "", official_email: "", phone: "", designation: "", office_address: "", district: "", state: "", jurisdiction: "", reason: "" });
+      setDocument(null);
     } catch (error) {
-      setNotice(error.response?.data?.detail || "Unable to submit the request. Check your details and try again.");
+      const payload = error.response?.data;
+      setNotice(payload?.detail || payload?.supporting_document?.[0] || payload?.department_name?.[0] || "Unable to submit the request. Check the details and try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -71,10 +77,10 @@ export default function GovernmentConsole() {
     setBusyId(id);
     try {
       await axiosInstance.post(`/api/government/admin/verification-requests/${id}/${decision}/`, {
-        review_note: decision === "approve" ? "Verified by ResolveNet Super Admin." : "Unable to verify the submitted government affiliation.",
+        review_note: decision === "approve" ? "Authorisation document reviewed and affiliation verified." : "Unable to verify the submitted government affiliation.",
       });
       setRequests((items) => items.filter((item) => item.id !== id));
-      setNotice(`Request ${decision}d successfully.`);
+      setNotice(`Application ${decision === "approve" ? "approved" : "rejected"}.`);
     } catch (error) {
       setNotice(error.response?.data?.detail || "The decision could not be saved.");
     } finally {
@@ -98,39 +104,35 @@ export default function GovernmentConsole() {
     <section className="min-h-full bg-background p-4 sm:p-6 lg:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
         <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-text-primary">
-              <Building2 size={22} className="text-primary" />
-              <h1 className="text-xl font-semibold">Government Workspace</h1>
-            </div>
-            <p className="text-sm text-text-secondary mt-1">Verified departments. Accountable action. Cleaner communities.</p>
-          </div>
-          {isSuperAdmin && <span className="inline-flex items-center gap-1.5 rounded-full bg-primary text-white px-3 py-1 text-xs font-medium"><ShieldCheck size={14}/> Super Admin</span>}
+          <div><div className="flex items-center gap-2 text-text-primary"><Building2 size={22}/><h1 className="text-xl font-semibold">Government Workspace</h1></div><p className="text-sm text-text-secondary mt-1">Department verification and public-service coordination</p></div>
+          {isSuperAdmin && <span className="inline-flex items-center gap-1.5 rounded-full bg-primary text-white px-3 py-1 text-xs font-medium"><ShieldCheck size={14}/> Designated Super Admin</span>}
           {isOfficial && <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary text-text-primary px-3 py-1 text-xs font-medium"><BadgeCheck size={14}/> Verified Official</span>}
         </header>
 
         {notice && <div role="status" className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">{notice}</div>}
 
-        {isSuperAdmin ? (
+        {isOtherSuperuser ? (
+          <div className={cardClass}>
+            <h2 className="font-semibold text-text-primary">Government verification access is restricted</h2>
+            <p className="text-sm text-text-secondary mt-2">This account is a Django superuser, but it is not the single administrator configured to review government applications. Sign in with the designated ResolveNet Super Admin account.</p>
+          </div>
+        ) : isSuperAdmin ? (
           <div className="space-y-4">
-            <div>
-              <h2 className="text-base font-semibold text-text-primary">Pending verification requests</h2>
-              <p className="text-sm text-text-secondary mt-1">Only a Django Super Admin can approve government access.</p>
-            </div>
-            {requests.length === 0 ? <div className={cardClass}><p className="text-sm text-text-secondary">No pending requests.</p></div> : requests.map((item) => (
+            <div><h2 className="text-base font-semibold text-text-primary">Pending verification applications</h2><p className="text-sm text-text-secondary mt-1">Review the applicant's identity, official contact details and signed authorisation document before approving access.</p></div>
+            {requests.length === 0 ? <div className={cardClass}><p className="text-sm text-text-secondary">There are no pending applications.</p></div> : requests.map((item) => (
               <article key={item.id} className={cardClass}>
-                <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-                  <div className="space-y-1 min-w-0">
-                    <h3 className="font-semibold text-text-primary">{item.email}</h3>
-                    <p className="text-sm text-text-secondary">{item.designation} · {item.department}</p>
-                    <p className="text-xs text-text-muted">Official email: {item.official_email}</p>
-                    <p className="text-xs text-text-muted">Jurisdiction: {item.jurisdiction || "Not provided"}</p>
-                    {item.reason && <p className="text-sm text-text-secondary mt-2">{item.reason}</p>}
-                    <p className="text-xs text-text-muted">Submitted {new Date(item.created_at).toLocaleString()}</p>
+                <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
+                  <div className="space-y-2 min-w-0">
+                    <h3 className="font-semibold text-text-primary">{item.department_name}</h3>
+                    <p className="text-sm text-text-primary">{item.applicant_name} · {item.designation}</p>
+                    <p className="text-xs text-text-muted">ResolveNet account: {item.email}</p>
+                    <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm"><div><dt className="text-text-muted">Official email</dt><dd className="text-text-secondary">{item.official_email}</dd></div><div><dt className="text-text-muted">Contact number</dt><dd className="text-text-secondary">{item.phone}</dd></div><div><dt className="text-text-muted">Office address</dt><dd className="text-text-secondary">{item.office_address}</dd></div><div><dt className="text-text-muted">District / State</dt><dd className="text-text-secondary">{item.district}, {item.state}</dd></div><div><dt className="text-text-muted">Jurisdiction</dt><dd className="text-text-secondary">{item.jurisdiction || "Not provided"}</dd></div><div><dt className="text-text-muted">Submitted</dt><dd className="text-text-secondary">{new Date(item.created_at).toLocaleString()}</dd></div></dl>
+                    {item.reason && <p className="text-sm text-text-secondary">{item.reason}</p>}
+                    {item.document_url ? <a href={item.document_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">View authorisation document <ExternalLink size={14}/></a> : <p className="text-sm text-error">Document link unavailable. Check private storage configuration.</p>}
                   </div>
                   <div className="flex gap-2 shrink-0">
-                    <button disabled={busyId === item.id} onClick={() => decide(item.id, "approve")} className="inline-flex items-center gap-1.5 rounded-full bg-primary text-white px-4 py-2 text-sm disabled:opacity-50"><CheckCircle2 size={15}/> Approve</button>
-                    <button disabled={busyId === item.id} onClick={() => decide(item.id, "reject")} className="inline-flex items-center gap-1.5 rounded-full border border-border text-text-primary px-4 py-2 text-sm disabled:opacity-50"><XCircle size={15}/> Reject</button>
+                    <button disabled={busyId === item.id || !item.document_url} onClick={() => decide(item.id, "approve")} className="inline-flex items-center gap-1.5 rounded-lg bg-primary text-white px-4 py-2 text-sm disabled:opacity-50"><CheckCircle2 size={15}/> Approve</button>
+                    <button disabled={busyId === item.id} onClick={() => decide(item.id, "reject")} className="inline-flex items-center gap-1.5 rounded-lg border border-border text-text-primary px-4 py-2 text-sm disabled:opacity-50"><XCircle size={15}/> Reject</button>
                   </div>
                 </div>
               </article>
@@ -138,43 +140,23 @@ export default function GovernmentConsole() {
           </div>
         ) : isOfficial ? (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-              <Metric label="Registered" value={dashboard?.total} icon={FileText}/>
-              <Metric label="Under review" value={dashboard?.under_review} icon={Clock3}/>
-              <Metric label="In progress" value={dashboard?.in_progress} icon={Clock3}/>
-              <Metric label="Completed" value={dashboard?.completed} icon={CheckCircle2}/>
-            </div>
-            <div className="space-y-3">
-              <h2 className="font-semibold text-text-primary">Department complaint inbox</h2>
-              {inbox.length === 0 ? <div className={cardClass}><p className="text-sm text-text-secondary">No complaints have been assigned to your department yet.</p></div> : inbox.map((item) => (
-                <article key={item.id} className={cardClass}>
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs text-text-muted">{item.department_name} · {item.status.replaceAll("_", " ")}</p>
-                      <h3 className="font-medium text-text-primary mt-1">{item.post_caption}</h3>
-                      <p className="text-xs text-text-muted mt-1">Complaint ID: {item.post}</p>
-                    </div>
-                    <select aria-label="Update complaint status" value={item.status} onChange={(e) => updateStatus(item, e.target.value)} className={inputClass + " sm:max-w-48"}>
-                      {["registered", "under_review", "in_progress", "completed", "ignored", "rejected"].map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
-                    </select>
-                  </div>
-                </article>
-              ))}
-            </div>
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3"><Metric label="Registered" value={dashboard?.total} icon={FileText}/><Metric label="Under review" value={dashboard?.under_review} icon={Clock3}/><Metric label="In progress" value={dashboard?.in_progress} icon={Clock3}/><Metric label="Completed" value={dashboard?.completed} icon={CheckCircle2}/></div>
+            <div className="space-y-3"><h2 className="font-semibold text-text-primary">Department complaint inbox</h2>{inbox.length === 0 ? <div className={cardClass}><p className="text-sm text-text-secondary">No complaints have been assigned to your department yet.</p></div> : inbox.map((item) => <article key={item.id} className={cardClass}><div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3"><div className="min-w-0"><p className="text-xs text-text-muted">{item.department_name} · {item.status.replaceAll("_", " ")}</p><h3 className="font-medium text-text-primary mt-1">{item.post_caption}</h3><p className="text-xs text-text-muted mt-1">Complaint ID: {item.post}</p></div><select aria-label="Update complaint status" value={item.status} onChange={(e) => updateStatus(item, e.target.value)} className={inputClass + " sm:max-w-48"}>{["registered", "under_review", "in_progress", "completed", "ignored", "rejected"].map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select></div></article>)}</div>
           </div>
         ) : (
           <div className="max-w-2xl">
-            <div className={cardClass + " mb-4"}>
-              <div className="flex items-center gap-2 text-text-primary"><ShieldCheck size={20} className="text-primary"/><h2 className="font-semibold">Request Government Verification</h2></div>
-              <p className="text-sm text-text-secondary mt-2">Submitting this form does not grant official privileges. Your application must be reviewed and approved by a ResolveNet Super Admin.</p>
-            </div>
+            <div className={cardClass + " mb-4"}><div className="flex items-center gap-2 text-text-primary"><ShieldCheck size={20}/><h2 className="font-semibold">Government account verification</h2></div><p className="text-sm text-text-secondary mt-2">Enter your department exactly as it appears on the authorisation letter. A department is added to ResolveNet only after a Super Admin approves an application. Approval grants access to the department workspace; it does not grant Super Admin privileges.</p></div>
             <form onSubmit={submitApplication} className={cardClass + " space-y-4"}>
-              <label className="block space-y-1"><span className="text-sm text-text-secondary">Department</span><select required className={inputClass} value={form.department} onChange={(e) => setForm({...form, department:e.target.value})}><option value="">Select department</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name} · {d.city}, {d.state}</option>)}</select></label>
-              <label className="block space-y-1"><span className="text-sm text-text-secondary">Official government email</span><input required type="email" className={inputClass} value={form.official_email} onChange={(e) => setForm({...form, official_email:e.target.value})} placeholder="name@department.gov.in"/></label>
-              <label className="block space-y-1"><span className="text-sm text-text-secondary">Designation</span><input required maxLength={150} className={inputClass} value={form.designation} onChange={(e) => setForm({...form, designation:e.target.value})} placeholder="e.g. Municipal Officer"/></label>
-              <label className="block space-y-1"><span className="text-sm text-text-secondary">Jurisdiction</span><input className={inputClass} value={form.jurisdiction} onChange={(e) => setForm({...form, jurisdiction:e.target.value})} placeholder="City / District / State"/></label>
-              <label className="block space-y-1"><span className="text-sm text-text-secondary">Additional verification details</span><textarea rows={3} className={inputClass} value={form.reason} onChange={(e) => setForm({...form, reason:e.target.value})} placeholder="Describe your role and official responsibilities"/></label>
-              <button type="submit" className="rounded-full bg-primary text-white px-5 py-2.5 text-sm font-medium hover:opacity-90">Submit verification request</button>
+              <div><label className={labelClass}>Full name (as on authorisation)</label><input required maxLength={120} className={inputClass} value={form.applicant_name} onChange={(e) => setForm({...form, applicant_name:e.target.value})} placeholder="Your full legal name"/></div>
+              <div><label className={labelClass}>Department / Government organisation</label><input required maxLength={180} className={inputClass} value={form.department_name} onChange={(e) => setForm({...form, department_name:e.target.value})} placeholder="Enter the full official department name"/></div>
+              <div><label className={labelClass}>Your designation</label><input required maxLength={150} className={inputClass} value={form.designation} onChange={(e) => setForm({...form, designation:e.target.value})} placeholder="e.g. Municipal Engineer"/></div>
+              <div className="grid sm:grid-cols-2 gap-4"><div><label className={labelClass}>Official email</label><input required type="email" className={inputClass} value={form.official_email} onChange={(e) => setForm({...form, official_email:e.target.value})} placeholder="name@department.gov.in"/></div><div><label className={labelClass}>Contact number</label><input required type="tel" maxLength={20} className={inputClass} value={form.phone} onChange={(e) => setForm({...form, phone:e.target.value})} placeholder="+91 98765 43210"/></div></div>
+              <div><label className={labelClass}>Office address</label><input required maxLength={250} className={inputClass} value={form.office_address} onChange={(e) => setForm({...form, office_address:e.target.value})} placeholder="Official office building, street and locality"/></div>
+              <div className="grid sm:grid-cols-2 gap-4"><div><label className={labelClass}>District</label><input required maxLength={100} className={inputClass} value={form.district} onChange={(e) => setForm({...form, district:e.target.value})} placeholder="District"/></div><div><label className={labelClass}>State</label><input required maxLength={100} className={inputClass} value={form.state} onChange={(e) => setForm({...form, state:e.target.value})} placeholder="State"/></div></div>
+              <div><label className={labelClass}>Jurisdiction (if different)</label><input className={inputClass} value={form.jurisdiction} onChange={(e) => setForm({...form, jurisdiction:e.target.value})} placeholder="Area, ward, block or region"/></div>
+              <div><label className={labelClass}>Official responsibilities and reason for access</label><textarea required minLength={30} maxLength={2000} rows={4} className={inputClass} value={form.reason} onChange={(e) => setForm({...form, reason:e.target.value})} placeholder="Explain your role, responsibilities and why you need to manage complaints for this department (minimum 30 characters)"/></div>
+              <div><label className={labelClass}>Authorisation document</label><input required type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setDocument(e.target.files?.[0] || null)} className={inputClass + " file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm"}/><p className="text-xs text-text-muted mt-1">Upload the signed permission letter from your department head (PDF, JPG or PNG; maximum 5 MB). It is stored privately and visible only to Super Admin reviewers.</p>{document && <p className="text-xs text-text-secondary mt-1">Selected: {document.name}</p>}</div>
+              <button type="submit" disabled={submitting} className="rounded-lg bg-primary text-white px-5 py-2.5 text-sm font-medium hover:opacity-90 disabled:opacity-60">{submitting ? "Submitting…" : "Submit for verification"}</button>
             </form>
           </div>
         )}

@@ -9,7 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.authentication import SupabaseAuthentication
+from accounts.jwt_authentication import ResolveNetJWTAuthentication
 from accounts.models import Profile
 from posts.models import Post, Suggestion
 
@@ -28,7 +28,7 @@ from .serializers import (
 
 # Government endpoints deliberately accept only verified Supabase Bearer JWTs.
 # The shared authenticator accepts only signed ResolveNet or Supabase Bearer JWTs.
-JWT_AUTH = [SupabaseAuthentication]
+JWT_AUTH = [ResolveNetJWTAuthentication]
 
 
 def audit(request, action, target, metadata=None):
@@ -47,7 +47,11 @@ class DepartmentListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        departments = Department.objects.filter(is_active=True).annotate(
+        departments = Department.objects.filter(
+            is_active=True,
+            memberships__is_active=True,
+            memberships__user__is_active=True,
+        ).annotate(
             complaint_count=Count("complaint_assignments", distinct=True)
         )
         return Response(DepartmentSerializer(departments, many=True).data)
@@ -113,7 +117,7 @@ class AdminVerificationDecisionView(APIView):
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             application = get_object_or_404(
-                GovernmentVerificationRequest.objects.select_for_update().select_related("user", "department"),
+                GovernmentVerificationRequest.objects.select_for_update(of=("self",)).select_related("user", "department"),
                 pk=request_id,
             )
             if application.status != GovernmentVerificationRequest.Status.PENDING:
@@ -146,9 +150,16 @@ class DepartmentComplaintAssignmentView(APIView):
 
     def post(self, request, post_id):
         post = get_object_or_404(Post, pk=post_id)
-        if post.author_id != request.user.id and not request.user.is_superuser:
-            raise PermissionDenied("Only the complaint author can assign its primary department.")
-        department = get_object_or_404(Department, pk=request.data.get("department"), is_active=True)
+        if post.author_id != request.user.id and not IsResolveNetSuperAdmin().has_permission(request, self):
+            raise PermissionDenied("Only the complaint author or designated Super Admin can assign its primary department.")
+        department = get_object_or_404(
+            Department.objects.filter(
+                is_active=True,
+                memberships__is_active=True,
+                memberships__user__is_active=True,
+            ).distinct(),
+            pk=request.data.get("department"),
+        )
         assignment, created = PostDepartmentAssignment.objects.get_or_create(
             post=post, department=department, defaults={"assigned_by": request.user},
         )
@@ -176,7 +187,7 @@ class GovernmentDashboardView(APIView):
     def get(self, request):
         department_ids = request.user.government_memberships.filter(is_active=True, department__is_active=True).values_list("department_id", flat=True)
         qs = PostDepartmentAssignment.objects.filter(department_id__in=department_ids)
-        counts = {key: qs.filter(status=value).count() for key, value in PostDepartmentAssignment.Status.choices}
+        counts = {value: qs.filter(status=value).count() for value, _label in PostDepartmentAssignment.Status.choices}
         counts["total"] = qs.count()
         counts["departments"] = list(Department.objects.filter(id__in=department_ids).values("id", "name", "slug"))
         return Response(counts)
@@ -190,7 +201,9 @@ class GovernmentStatusUpdateView(APIView):
         serializer = StatusUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         assignment = get_object_or_404(
-            PostDepartmentAssignment.objects.filter(department__memberships__user=request.user, department__memberships__is_active=True).distinct(),
+            PostDepartmentAssignment.objects.filter(department__memberships__user=request.user, department__memberships__is_active=True,
+                department__is_active=True,
+            ).distinct(),
             pk=assignment_id,
             department__memberships__user=request.user,
             department__memberships__is_active=True,
@@ -215,13 +228,15 @@ class OfficialResponseCreateView(APIView):
 
     def post(self, request, assignment_id):
         assignment = get_object_or_404(
-            PostDepartmentAssignment.objects.filter(department__memberships__user=request.user, department__memberships__is_active=True),
+            PostDepartmentAssignment.objects.filter(department__memberships__user=request.user, department__memberships__is_active=True,
+                department__is_active=True,
+            ),
             pk=assignment_id,
         )
         body = str(request.data.get("body", "")).strip()
         if not body or len(body) > 3000:
             raise ValidationError({"body": "A response of 1–3000 characters is required."})
-        response = OfficialResponse.objects.create(assignment=assignment, author=request.user, body=body)
+        response = OfficialResponse.objects.create(assignment=assignment, author=request.user, body=body, is_pinned=True)
         audit(request, "complaint.official_response_created", response)
         return Response(OfficialResponseSerializer(response).data, status=status.HTTP_201_CREATED)
 
@@ -234,10 +249,12 @@ class CollaborationCreateView(APIView):
         serializer = CollaborationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         department = serializer.validated_data["department"]
-        if not request.user.government_memberships.filter(department=department, is_active=True).exists():
+        if not request.user.government_memberships.filter(
+            department=department, department__is_active=True, is_active=True
+        ).exists():
             raise PermissionDenied("You are not a member of the selected department.")
         if not PostDepartmentAssignment.objects.filter(
-            post=serializer.validated_data["post"], department=department
+            post=serializer.validated_data["post"], department=department, department__is_active=True
         ).exists():
             raise PermissionDenied("The selected department must be assigned to this complaint before collaborating.")
         collaboration = serializer.save(created_by=request.user)
@@ -250,7 +267,14 @@ class FollowDepartmentView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, department_id):
-        department = get_object_or_404(Department, pk=department_id, is_active=True)
+        department = get_object_or_404(
+            Department.objects.filter(
+                pk=department_id,
+                is_active=True,
+                memberships__is_active=True,
+                memberships__user__is_active=True,
+            ).distinct()
+        )
         follow, created = DepartmentFollow.objects.get_or_create(department=department, user=request.user)
         if not created:
             follow.delete()
@@ -264,7 +288,14 @@ class FollowOfficialView(APIView):
     def post(self, request, official_id):
         from django.contrib.auth import get_user_model
         User = get_user_model()
-        official = get_object_or_404(User.objects.filter(is_active=True, government_memberships__is_active=True).distinct(), pk=official_id)
+        official = get_object_or_404(
+            User.objects.filter(
+                is_active=True,
+                government_memberships__is_active=True,
+                government_memberships__department__is_active=True,
+            ).distinct(),
+            pk=official_id,
+        )
         if official.pk == request.user.pk:
             raise ValidationError({"detail": "You cannot follow yourself."})
         follow, created = OfficialFollow.objects.get_or_create(official=official, follower=request.user)

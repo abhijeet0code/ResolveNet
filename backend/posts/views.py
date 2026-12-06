@@ -28,6 +28,8 @@ from .models import (
     SuggestionReport,
     SuggestionUpvote,
 )
+from government.models import Department, DepartmentMembership, PostDepartmentAssignment
+
 from .serializers import (
     CommentSerializer,
     PostSerializer,
@@ -117,7 +119,14 @@ class PostCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        department = get_object_or_404(Department, pk=request.data.get("department"), is_active=True)
+        department = get_object_or_404(
+            Department.objects.filter(
+                is_active=True,
+                memberships__is_active=True,
+                memberships__user__is_active=True,
+            ).distinct(),
+            pk=request.data.get("department"),
+        )
 
         post = None
         uploaded_paths = []

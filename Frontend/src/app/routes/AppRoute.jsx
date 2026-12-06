@@ -22,6 +22,7 @@ import SearchPage from "../../features/posts/ui/page/SearchPage";
 import PostDetail from "../../features/posts/ui/page/PostDetail";
 import ProfileSetup from "../../components/ProfileSetup/ProfileSetup";
 import GovernmentConsole from "../../features/government/ui/GovernmentConsole";
+import PublicProfile from "../../features/dashboard/ui/pages/PublicProfile";
 
 const AppRoute = () => {
   const dispatch = useDispatch();
@@ -109,6 +110,10 @@ const AppRoute = () => {
           {
             path: "government",
             element: <GovernmentConsole />,
+          },
+          {
+            path: "users/:userId",
+            element: <PublicProfile />,
           }
         ],
       },

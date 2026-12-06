@@ -1,7 +1,7 @@
 import React from "react";
-import PostAuthorHeader from "./PostAuthorHeader";
+import PostAuthorHeader from "./PostauthorHeader";
 import PostImageCarousel from "./PostImageCarousel";
-import PostActions from "../../hook/Postactions";
+import PostActions from "../../hook/PostActions";
 
 const PostCard = ({ post }) => (
   <div className="bg-surface border border-border rounded-xl overflow-hidden">
