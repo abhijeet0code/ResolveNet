@@ -117,6 +117,7 @@ const ProfileSetupWizard = ({ isEdit = false }) => {
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState("");
   const [loadingInitial, setLoadingInitial] = useState(isEdit);
+  const [governmentApplicationStatus, setGovernmentApplicationStatus] = useState("not_submitted");
 
   const {
     register,
@@ -254,6 +255,13 @@ const ProfileSetupWizard = ({ isEdit = false }) => {
         });
 
         if (p.avatar_url) setAvatarPreview(p.avatar_url);
+
+        try {
+          const applicationStatus = await axiosInstance.get("/api/government/my-application/");
+          setGovernmentApplicationStatus(applicationStatus.data.status || "not_submitted");
+        } catch (statusError) {
+          setGovernmentApplicationStatus("unknown");
+        }
       } catch (err) {
         setServerError("Couldn't load your current profile.");
       } finally {
@@ -328,7 +336,7 @@ const ProfileSetupWizard = ({ isEdit = false }) => {
         });
       }
 
-      if (isGovernmentApplicant) {
+      if (isGovernmentApplicant && !["pending", "approved"].includes(governmentApplicationStatus)) {
         const application = new FormData();
         governmentFields.forEach(({ name, apiName }) => {
           application.append(apiName || name, data[name] || "");
@@ -339,13 +347,18 @@ const ProfileSetupWizard = ({ isEdit = false }) => {
         await axiosInstance.post("/api/government/apply/", application, {
           headers: { "Content-Type": "multipart/form-data" },
         });
+        setGovernmentApplicationStatus("pending");
       }
 
       await dispatch(loggedUser());
       navigate("/dashboard/profile", {
         state: {
           notice: isGovernmentApplicant
-            ? "Your profile has been saved and your government verification request has been submitted. Government access will remain pending until the Super Admin reviews it."
+            ? (governmentApplicationStatus === "approved"
+                ? "Your profile has been saved. Your government affiliation is already verified."
+                : governmentApplicationStatus === "pending"
+                  ? "Your profile has been saved. Your government verification request is already pending review."
+                  : "Your profile has been saved and your government verification request has been submitted. Government access will remain pending until the Super Admin reviews it.")
             : "Your profile has been saved.",
         },
       });
@@ -364,7 +377,7 @@ const ProfileSetupWizard = ({ isEdit = false }) => {
       if (!valid) return;
     }
 
-    if (step.kind === "government") {
+    if (step.kind === "government" && !["pending", "approved"].includes(governmentApplicationStatus)) {
       const valid = await trigger(governmentRequiredFields);
       if (!valid) return;
     }
@@ -494,48 +507,61 @@ const ProfileSetupWizard = ({ isEdit = false }) => {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {governmentFields.map((field) => (
-                  <div key={field.name} className={field.name === "office_address" || field.name === "jurisdiction" ? "sm:col-span-2" : ""}>
-                    <label className={labelClass}>{field.label}{field.rules.required && <span className="text-error"> *</span>}</label>
-                    <input
-                      type={field.type || "text"}
-                      placeholder={field.placeholder}
-                      className={inputClass}
-                      {...register(field.name, field.rules)}
-                    />
-                    {errors[field.name] && <p className="text-xs text-error mt-1">{errors[field.name].message}</p>}
-                  </div>
-                ))}
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>Official responsibilities and reason for requesting access <span className="text-error">*</span></label>
-                  <textarea
-                    rows={5}
-                    maxLength={2000}
-                    placeholder="Describe your current responsibilities, the public services you handle, your area of authority, and why you need to receive and manage complaints on ResolveNet. Minimum 30 characters."
-                    className={inputClass + " resize-y"}
-                    {...register("reason", {
-                      required: "Explain your responsibilities and reason for access.",
-                      minLength: { value: 30, message: "Please provide at least 30 characters." },
-                      maxLength: { value: 2000, message: "Keep this within 2000 characters." },
-                    })}
-                  />
-                  {errors.reason && <p className="text-xs text-error mt-1">{errors.reason.message}</p>}
-                </div>
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>Signed authorisation document from your department head <span className="text-error">*</span></label>
-                  <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                    className={inputClass + " file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm"}
-                    {...governmentDocumentRegistration}
-                  />
-                  <p className="text-xs text-text-muted mt-2">
-                    PDF, JPG or PNG only; maximum 5 MB. Upload an official appointment, authorisation or permission letter that supports your current role. The file is stored privately and only the Super Admin can review it.
+              {["pending", "approved"].includes(governmentApplicationStatus) ? (
+                <div className="rounded-xl border border-border bg-card p-5">
+                  <h2 className="font-semibold text-text-primary">
+                    {governmentApplicationStatus === "approved" ? "Government affiliation verified" : "Verification request pending"}
+                  </h2>
+                  <p className="text-sm text-text-secondary mt-2">
+                    {governmentApplicationStatus === "approved"
+                      ? "Your government affiliation has already been approved. You do not need to submit another application."
+                      : "Your application is already in the Super Admin review queue. You do not need to submit the form again."}
                   </p>
-                  {errors.supporting_document && <p className="text-xs text-error mt-1">{errors.supporting_document.message}</p>}
                 </div>
-              </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {governmentFields.map((field) => (
+                    <div key={field.name} className={field.name === "office_address" || field.name === "jurisdiction" ? "sm:col-span-2" : ""}>
+                      <label className={labelClass}>{field.label}{field.rules.required && <span className="text-error"> *</span>}</label>
+                      <input
+                        type={field.type || "text"}
+                        placeholder={field.placeholder}
+                        className={inputClass}
+                        {...register(field.name, field.rules)}
+                      />
+                      {errors[field.name] && <p className="text-xs text-error mt-1">{errors[field.name].message}</p>}
+                    </div>
+                  ))}
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>Official responsibilities and reason for requesting access <span className="text-error">*</span></label>
+                    <textarea
+                      rows={5}
+                      maxLength={2000}
+                      placeholder="Describe your current responsibilities, the public services you handle, your area of authority, and why you need to receive and manage complaints on ResolveNet. Minimum 30 characters."
+                      className={inputClass + " resize-y"}
+                      {...register("reason", {
+                        required: "Explain your responsibilities and reason for access.",
+                        minLength: { value: 30, message: "Please provide at least 30 characters." },
+                        maxLength: { value: 2000, message: "Keep this within 2000 characters." },
+                      })}
+                    />
+                    {errors.reason && <p className="text-xs text-error mt-1">{errors.reason.message}</p>}
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>Signed authorisation document from your department head <span className="text-error">*</span></label>
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                      className={inputClass + " file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm"}
+                      {...governmentDocumentRegistration}
+                    />
+                    <p className="text-xs text-text-muted mt-2">
+                      PDF, JPG or PNG only; maximum 5 MB. Upload an official appointment, authorisation or permission letter that supports your current role. The file is stored privately and only the Super Admin can review it.
+                    </p>
+                    {errors.supporting_document && <p className="text-xs text-error mt-1">{errors.supporting_document.message}</p>}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
