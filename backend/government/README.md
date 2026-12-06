@@ -1,35 +1,36 @@
 # ResolveNet Government Module
 
-This app adds department verification, department-scoped complaint access, status history,
-official responses, collaboration records, follows, and administrative audit events.
+This app provides manual government affiliation verification, department-scoped complaint routing, status history, official responses, collaboration records, follows, and audit events.
+
+## Verification workflow
+
+1. A signed-in applicant opens **Government Workspace** and enters the department name as printed on their authorisation letter, designation, official email, contact number, jurisdiction, and a short role description.
+2. The applicant uploads a signed permission / authorisation letter from the department head. Accepted formats are PDF, JPG and PNG, maximum 5 MB.
+3. The request is stored in the database and the document is uploaded to the private Supabase Storage bucket named `verification-documents`.
+4. ResolveNet sends a notification to `GOVERNMENT_ADMIN_EMAIL`. The request is also available in the Super Admin Government Workspace.
+5. A Super Admin reviews the applicant details and opens the time-limited signed document link from the review queue. The link expires after 10 minutes.
+6. On approval, ResolveNet reuses an existing department with the same name or creates the department, adds an active membership for the applicant, and marks the profile as an official. On rejection, no department or official membership is created.
+7. The Create Post department list only includes active departments with at least one active membership belonging to an active account.
+
+## Required configuration
+
+1. In Supabase Storage, create a bucket named `verification-documents` and set it to **Private**. Do not make this bucket public.
+2. Set `GOVERNMENT_ADMIN_EMAIL` in the backend `.env` to the administrator inbox.
+3. Configure `DEFAULT_FROM_EMAIL` and SMTP variables (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`) so Django can send notifications.
+4. Run `python manage.py migrate`.
+5. Ensure the Super Admin account is provisioned through `python manage.py createsuperuser`. Public registration cannot grant Super Admin privileges.
 
 ## Security model
 
-- Government endpoints accept only Authorization: Bearer JWT. ResolveNet-issued HS256 access tokens are
-  verified locally, expire after 20 minutes, and are revocable by jti. Supabase access JWTs are
-  validated against Supabase Auth before resolving a local account.
-- Only an active Django `is_superuser` can approve or reject verification requests.
-  A public registration field never grants this permission.
-- A verified official must have an active `DepartmentMembership`; dashboard and inbox
-  queries are scoped to departments in which the current user is an active member.
-- Department assignment is performed by the complaint author (or a Django superuser).
-- Status changes and official responses are checked against active department membership.
-- Approval and material actions are recorded in `GovernmentAuditLog`.
+- Government endpoints use the shared ResolveNet JWT authenticator, which validates first-party short-lived access JWTs and Supabase access JWTs.
+- Only an authenticated Django `is_superuser` can approve or reject applications.
+- Department membership is created only during the Super Admin approval transaction.
+- The private authorisation document is never returned to ordinary users; only the Super Admin queue receives a short-lived signed URL.
+- The public profile endpoint exposes selected profile details only. It does not expose email, phone, tokens, or editable profile fields.
+- Government approval and review actions are recorded in `GovernmentAuditLog`.
 
-## Setup
+## Admin review
 
-1. Set `DEBUG=True` in your local `.env` for HTTP development; production must keep `DEBUG=False` and set explicit `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `SECRET_KEY`, Supabase credentials, and HTTPS.
-2. Set `GOVERNMENT_ADMIN_EMAIL` to the inbox that should receive verification alerts.
-3. Apply migrations: `python manage.py migrate`.
-2. Create departments through Django Admin using a trusted superuser.
-3. Configure `DEFAULT_FROM_EMAIL`, `ADMINS`, and SMTP settings for email notifications.
-4. Use a Supabase access JWT in the `Authorization: Bearer <token>` header.
+Sign in using the Super Admin account, open **Dashboard → Government**, inspect the application and document, then select **Approve** or **Reject**. Approval enables the Government Workspace for the applicant and makes the department eligible for complaint tagging.
 
-## Important limitations
-
-This is a first backend slice. The existing password login now issues a short-lived first-party JWT, and protected account,
-post, search, and government API views use the unified Bearer JWT authenticator. Supabase
-OAuth access JWTs remain supported. Public registration and login are intentionally public.
-Expired revocation rows should be periodically purged. The current email notification is
-best-effort; production delivery should use a durable background queue and monitored provider.
-Supporting-document upload and public profile presentation are not yet wired into the frontend.
+Email is a notification channel; the database queue is the source of truth. If SMTP is unavailable, the request remains available in the Super Admin queue and the email can be retried after mail configuration is corrected.
