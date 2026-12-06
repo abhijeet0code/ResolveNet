@@ -295,7 +295,7 @@ const SearchPage = () => {
               results.map((item) =>
                 searchType === "accounts" ? (
                   // Account row (abhi kisi aur ki profile ka page nahi hai, isliye click nahi hota)
-                  <div key={item.id} className="flex w-full items-center gap-3 px-4 py-3">
+                  <button key={item.id} type="button" onClick={() => navigate(`/dashboard/users/${item.user_id}`)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-card">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-card">
                       {item.avatar_url ? (
                         <img src={item.avatar_url} alt="" className="h-full w-full object-cover" />
@@ -320,7 +320,7 @@ const SearchPage = () => {
                         Similar
                       </span>
                     )}
-                  </div>
+                  </button>
                 ) : (
                   // Post row (Posts aur Near me dono ke liye)
                   <button
