@@ -20,7 +20,6 @@ import Feed from "../../features/posts/ui/page/Feed";
 import CreatePost from "../../features/posts/ui/components/CreatePost";
 import SearchPage from "../../features/posts/ui/page/SearchPage";
 import PostDetail from "../../features/posts/ui/page/PostDetail";
-import ProfileSetup from "../../components/ProfileSetup/ProfileSetup";
 import GovernmentConsole from "../../features/government/ui/GovernmentConsole";
 import PublicProfile from "../../features/dashboard/ui/pages/PublicProfile";
 
@@ -105,7 +104,7 @@ const AppRoute = () => {
           },
           {
             path:"profilesetup",
-            element:<ProfileSetup/>
+            element:<ProfileSetupWizard isEdit />
           },
           {
             path: "government",
