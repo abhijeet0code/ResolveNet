@@ -30,10 +30,11 @@ class AdminVerificationSerializer(serializers.Serializer):
 
 class AssignmentSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source="department.name", read_only=True)
+    department_jurisdiction = serializers.CharField(source="department.jurisdiction", read_only=True)
     post_caption = serializers.CharField(source="post.caption", read_only=True)
     class Meta:
         model = PostDepartmentAssignment
-        fields = ["id", "post", "post_caption", "department", "department_name", "status", "created_at", "updated_at"]
+        fields = ["id", "post", "post_caption", "department", "department_name", "department_jurisdiction", "status", "created_at", "updated_at"]
         read_only_fields = ["id", "post", "department", "created_at", "updated_at"]
 
 
@@ -43,12 +44,12 @@ class StatusUpdateSerializer(serializers.Serializer):
 
 
 class OfficialResponseSerializer(serializers.ModelSerializer):
-    author_name = serializers.CharField(source="author.profile.full_name", read_only=True)
     department_name = serializers.CharField(source="assignment.department.name", read_only=True)
+    department_jurisdiction = serializers.CharField(source="assignment.department.jurisdiction", read_only=True)
     class Meta:
         model = OfficialResponse
-        fields = ["id", "author_name", "department_name", "body", "is_pinned", "created_at"]
-        read_only_fields = ["id", "author_name", "department_name", "is_pinned", "created_at"]
+        fields = ["id", "department_name", "department_jurisdiction", "body", "is_pinned", "created_at"]
+        read_only_fields = ["id", "department_name", "department_jurisdiction", "is_pinned", "created_at"]
 
 
 class CollaborationSerializer(serializers.ModelSerializer):
