@@ -236,7 +236,7 @@ class OfficialResponseCreateView(APIView):
         body = str(request.data.get("body", "")).strip()
         if not body or len(body) > 3000:
             raise ValidationError({"body": "A response of 1–3000 characters is required."})
-        response = OfficialResponse.objects.create(assignment=assignment, author=request.user, body=body)
+        response = OfficialResponse.objects.create(assignment=assignment, author=request.user, body=body, is_pinned=True)
         audit(request, "complaint.official_response_created", response)
         return Response(OfficialResponseSerializer(response).data, status=status.HTTP_201_CREATED)
 
