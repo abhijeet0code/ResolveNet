@@ -117,7 +117,7 @@ class AdminVerificationDecisionView(APIView):
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             application = get_object_or_404(
-                GovernmentVerificationRequest.objects.select_for_update().select_related("user", "department"),
+                GovernmentVerificationRequest.objects.select_for_update(of=("self",)).select_related("user", "department"),
                 pk=request_id,
             )
             if application.status != GovernmentVerificationRequest.Status.PENDING:
@@ -187,7 +187,7 @@ class GovernmentDashboardView(APIView):
     def get(self, request):
         department_ids = request.user.government_memberships.filter(is_active=True, department__is_active=True).values_list("department_id", flat=True)
         qs = PostDepartmentAssignment.objects.filter(department_id__in=department_ids)
-        counts = {key: qs.filter(status=value).count() for key, value in PostDepartmentAssignment.Status.choices}
+        counts = {value: qs.filter(status=value).count() for value, _label in PostDepartmentAssignment.Status.choices}
         counts["total"] = qs.count()
         counts["departments"] = list(Department.objects.filter(id__in=department_ids).values("id", "name", "slug"))
         return Response(counts)
