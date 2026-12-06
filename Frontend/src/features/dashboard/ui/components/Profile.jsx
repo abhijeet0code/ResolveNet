@@ -57,6 +57,10 @@ const Profile = () => {
   }, [user?.id]);
 
   const isVerifiedGovernmentOfficial = Boolean(governmentProfile?.is_government_official);
+  useEffect(() => {
+    if (isVerifiedGovernmentOfficial && activeTab === "badges") setActiveTab("reports");
+  }, [isVerifiedGovernmentOfficial, activeTab]);
+
   const profileTabs = isVerifiedGovernmentOfficial
     ? [
         { key: "reports", label: "Reports", icon: Grid3x3 },
