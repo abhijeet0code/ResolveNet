@@ -1,32 +1,26 @@
-from django.conf import settings
+from django.contrib.auth import get_user_model
 from rest_framework.permissions import BasePermission
 
 
-class IsResolveNetSuperAdmin(BasePermission):
-    """
-    Restrict verification decisions to the single configured administrator.
-    Both the Django superuser flag and the exact configured admin email must match.
-    A missing administrator email fails closed.
-    """
+User = get_user_model()
 
-    message = "Only the designated ResolveNet Super Admin can perform this action."
+
+def is_the_only_active_superuser(user):
+    """Return true only for the sole active Django superuser/staff account."""
+    if not user or not user.is_authenticated or not user.is_active:
+        return False
+    if not user.is_superuser or not user.is_staff:
+        return False
+    return User.objects.filter(is_active=True, is_superuser=True, is_staff=True).count() == 1
+
+
+class IsResolveNetSuperAdmin(BasePermission):
+    """Only the one active Django Super Admin can review applications."""
+
+    message = "Only the single ResolveNet Super Admin can perform this action."
 
     def has_permission(self, request, view):
-        user = request.user
-        designated_email = (getattr(settings, "GOVERNMENT_ADMIN_EMAIL", "") or "").strip().casefold()
-        return bool(
-            user
-            and user.is_authenticated
-            and user.is_active
-            and user.is_superuser
-            and designated_email
-            and (user.email or "").strip().casefold() == designated_email
-            and user.__class__.objects.filter(
-                is_active=True,
-                is_superuser=True,
-                email__iexact=designated_email,
-            ).count() == 1
-        )
+        return is_the_only_active_superuser(request.user)
 
 
 class IsVerifiedGovernmentOfficial(BasePermission):
