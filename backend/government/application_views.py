@@ -199,9 +199,11 @@ class GovernmentApplicationSubmitView(APIView):
                 "ResolveNet: government verification request",
                 (
                     f"A government verification request needs your review.\n\n"
-                    f"Applicant: {request.user.email}\nDepartment: {department_name}\n"
-                    f"Designation: {designation}\nOfficial email: {official_email}\n"
-                    f"Contact: {phone}\nJurisdiction: {jurisdiction or 'Not provided'}\n"
+                    f"Applicant: {applicant_name} (ResolveNet account: {request.user.email})\n"
+                    f"Department: {department_name}\nDesignation: {designation}\n"
+                    f"Official email: {official_email}\nContact: {phone}\n"
+                    f"Office: {office_address}, {district}, {state_name}\n"
+                    f"Jurisdiction: {jurisdiction or 'Not provided'}\n"
                     "Sign in to ResolveNet with your Super Admin account and open Government Workspace to review the private authorisation document."
                 ),
                 settings.DEFAULT_FROM_EMAIL,
