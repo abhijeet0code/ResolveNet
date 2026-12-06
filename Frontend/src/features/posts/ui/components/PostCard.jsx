@@ -1,5 +1,5 @@
 import React from "react";
-import PostAuthorHeader from "./PostAuthorHeader";
+import PostAuthorHeader from "./PostauthorHeader";
 import PostImageCarousel from "./PostImageCarousel";
 import PostActions from "../../hook/PostActions";
 
