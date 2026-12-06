@@ -81,7 +81,7 @@ const SuggestionCard = ({
         <Avatar author={author} />
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-text-primary truncate">{author?.username}{author?.is_government_official && <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success"><ShieldCheck className="h-3 w-3"/> Verified government</span>}</p>
-          {author?.is_government_official && author.departments?.length > 0 && <p className="text-[11px] text-text-secondary">{author.departments.map((department) => department.name).join(" · ")}</p>}
+          {author?.is_government_official && author.departments?.length > 0 && <p className="text-[11px] text-text-secondary">{author.departments.map((department) => department.name + (department.jurisdiction ? " · " + department.jurisdiction : "")).join(" / ")}</p>}
           <p className="text-xs text-text-muted truncate">
             {[place, timeAgo(item.created_at)].filter(Boolean).join(" · ")}
           </p>
