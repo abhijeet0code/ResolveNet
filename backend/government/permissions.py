@@ -7,7 +7,7 @@ User = get_user_model()
 
 def has_single_active_superuser():
     """Check that exactly one active Django superuser/staff account exists."""
-    return User.objects.filter(is_active=True, is_superuser=True, is_staff=True).count() == 1
+    return User.objects.filter(is_active=True, is_superuser=True).count() == 1
 
 
 def is_the_only_active_superuser(user):
