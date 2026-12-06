@@ -5,6 +5,7 @@ from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
 from posts.models import Post, Suggestion
+from accounts.models import Profile
 from .models import (
     Department, DepartmentMembership, PostDepartmentAssignment,
     ComplaintStatusHistory, OfficialResponse, GovernmentCollaboration,
@@ -195,6 +196,29 @@ class GovernmentWorkspaceFeatureTests(TestCase):
         public_list = self.client.get(f"/api/government/collaborations/?post={self.post.id}")
         self.assertEqual(public_list.status_code, 200)
         self.assertEqual(len(public_list.data), 1)
+
+    def test_official_can_only_collaborate_with_their_own_tagged_department(self):
+        self.authenticate(self.other_official)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "title": "Cross-department attempt", "description": "An official from another department must be denied.",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(GovernmentCollaboration.objects.exists())
+
+    def test_unverified_government_occupation_does_not_grant_collaboration(self):
+        applicant = User.objects.create_user(
+            username="applicant@example.gov.in", email="applicant@example.gov.in",
+            password="Strong-Test-Password-2026!",
+        )
+        Profile.objects.create(user=applicant, occupation=Profile.Occupation.GOVERNMENT_OFFICIAL)
+        self.authenticate(applicant)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "title": "Unverified attempt", "description": "Occupation alone must not grant permissions.",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(GovernmentCollaboration.objects.exists())
 
     def test_department_collaboration_can_be_created_for_top_level_suggestion(self):
         suggestion = Suggestion.objects.create(
