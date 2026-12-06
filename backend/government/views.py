@@ -9,7 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.authentication import SupabaseAuthentication
+from accounts.jwt_authentication import ResolveNetJWTAuthentication
 from accounts.models import Profile
 from posts.models import Post, Suggestion
 
@@ -28,7 +28,7 @@ from .serializers import (
 
 # Government endpoints deliberately accept only verified Supabase Bearer JWTs.
 # The shared authenticator accepts only signed ResolveNet or Supabase Bearer JWTs.
-JWT_AUTH = [SupabaseAuthentication]
+JWT_AUTH = [ResolveNetJWTAuthentication]
 
 
 def audit(request, action, target, metadata=None):
