@@ -5,6 +5,7 @@ from .application_views import (
     GovernmentApplicationSubmitView,
     AdminVerificationQueueView,
     AdminVerificationDecisionView,
+    GovernmentMyApplicationStatusView,
 )
 from .views import (
     DepartmentComplaintAssignmentView,
@@ -20,6 +21,7 @@ from .views import (
 urlpatterns = [
     path("departments/", VerifiedDepartmentListView.as_view(), name="government-departments"),
     path("apply/", GovernmentApplicationSubmitView.as_view(), name="government-apply"),
+    path("my-application/", GovernmentMyApplicationStatusView.as_view(), name="government-my-application"),
     path("admin/verification-requests/", AdminVerificationQueueView.as_view(), name="government-verification-requests"),
     path("admin/verification-requests/<int:request_id>/<str:decision>/", AdminVerificationDecisionView.as_view(), name="government-verification-decision"),
     path("posts/<uuid:post_id>/assign-department/", DepartmentComplaintAssignmentView.as_view(), name="complaint-assign-department"),

@@ -287,3 +287,30 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.authenticate(self.admin)
         response = self.client.get("/api/government/admin/verification-requests/")
         self.assertEqual(response.status_code, 403)
+
+    def test_applicant_can_read_only_their_own_verification_status(self):
+        self.authenticate(self.applicant)
+        empty = self.client.get("/api/government/my-application/")
+        self.assertEqual(empty.status_code, 200)
+        self.assertEqual(empty.data["status"], "not_submitted")
+
+        application = GovernmentVerificationRequest.objects.create(
+            user=self.applicant,
+            department_name="Municipal Engineering Department",
+            official_email="official@example.gov.in",
+            phone="+91 9876543210",
+            designation="Assistant Engineer",
+        )
+        own_status = self.client.get("/api/government/my-application/")
+        self.assertEqual(own_status.status_code, 200)
+        self.assertEqual(own_status.data["status"], application.status)
+
+        another_user = User.objects.create_user(
+            username="another-applicant",
+            email="another-applicant@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        self.authenticate(another_user)
+        other_status = self.client.get("/api/government/my-application/")
+        self.assertEqual(other_status.status_code, 200)
+        self.assertEqual(other_status.data["status"], "not_submitted")

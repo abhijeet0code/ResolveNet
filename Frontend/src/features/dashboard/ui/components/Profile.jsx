@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   MapPin,
   Link as LinkIcon,
@@ -33,6 +33,7 @@ const tabs = [
 
 const Profile = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useSelector((state) => state.auth?.user);
   const profile = user?.profile; // nested profile data from /me/
 
@@ -93,6 +94,7 @@ const Profile = () => {
       <div className="h-28 sm:h-36 bg-gradient-to-r from-primary via-primary-light to-accent" />
 
       <div className="max-w-3xl mx-auto px-4 sm:px-6">
+        {location.state?.notice && <div role="status" className="mt-5 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">{location.state.notice}</div>}
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end gap-4 -mt-12 sm:-mt-14">
           {/* Avatar */}
@@ -118,11 +120,12 @@ const Profile = () => {
               <p className="text-sm text-text-secondary">
                 @{profile?.username || "username"}
               </p>
+              {profile?.occupation && <p className="text-xs text-text-muted mt-1">Occupation: {profile.occupation.replaceAll("_", " ")}</p>}
             </div>
 
             <div className="flex items-center gap-2">
               <button
-                onClick={() => navigate("/dashboard/profilesetup")}
+                onClick={() => navigate("/dashboard/profile-setup")}
                 className="bg-primary hover:bg-primary-light text-white text-sm font-medium rounded-md px-4 py-2 transition-colors"
               >
                 Edit Profile
