@@ -259,3 +259,20 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.authenticate(self.admin)
         response = self.client.get("/api/government/admin/verification-requests/")
         self.assertEqual(response.status_code, 403)
+
+    @patch("government.application_views.supabase")
+    def test_application_submission_fails_closed_if_multiple_active_superusers_exist(self, storage):
+        User.objects.create_superuser(
+            username="second-admin-before-application",
+            email="second-admin@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        self.authenticate(self.applicant)
+        response = self.client.post(
+            "/api/government/apply/",
+            self.application_data(),
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
+        storage.storage.from_.return_value.upload.assert_not_called()
