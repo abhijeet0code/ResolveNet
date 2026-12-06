@@ -215,6 +215,23 @@ class GovernmentApplicationSubmitView(APIView):
         return Response({"id": application.id, "status": application.status, "message": "Your request has been submitted for manual review."}, status=status.HTTP_201_CREATED)
 
 
+class GovernmentMyApplicationStatusView(APIView):
+    """Return only the signed-in user's latest verification status."""
+
+    authentication_classes = [ResolveNetJWTAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        application = request.user.government_verification_requests.order_by("-created_at").first()
+        if application is None:
+            return Response({"status": "not_submitted"})
+        return Response({
+            "status": application.status,
+            "created_at": application.created_at,
+            "reviewed_at": application.reviewed_at,
+        })
+
+
 class AdminVerificationQueueView(APIView):
     authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [IsResolveNetSuperAdmin]
