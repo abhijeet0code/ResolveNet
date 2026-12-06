@@ -8,6 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import SuggestionItem, { Avatar } from "./SuggestionItem";
+import GovernmentCollaborateButton, { GovernmentCollaborationBadges } from "./GovernmentCollaboration";
 
 const CATEGORY_LABELS = {
   citizen: "Citizen",
@@ -47,6 +48,7 @@ const timeAgo = (dateString) => {
  */
 const SuggestionCard = ({
   item,
+  post,
   repliesState,
   onUpvote,
   onDownvote,
@@ -81,6 +83,8 @@ const SuggestionCard = ({
           </p>
         </div>
       </div>
+
+      <GovernmentCollaborationBadges items={item.government_collaborations} />
 
       {/* Category + role chips */}
       <div className="flex flex-wrap gap-2">
@@ -123,6 +127,9 @@ const SuggestionCard = ({
           </ol>
         </div>
       )}
+
+      {/* Collaboration is only offered for this top-level suggestion, never its replies. */}
+      {post && <GovernmentCollaborateButton post={post} suggestion={item} />}
 
       {/* Actions */}
       <div className="flex items-center justify-between">
