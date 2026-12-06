@@ -61,6 +61,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "city",
             "state",
             "bio",
+            "occupation",
             "role",
             "avatar_url",
             "created_at",
