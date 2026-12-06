@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ArrowBigUp,
   ShieldCheck,
@@ -61,6 +61,8 @@ const SuggestionCard = ({
   onSelect, // sirf official ko milta hai
 }) => {
   const [menuOpen, setMenuOpen] = useState(false); // teen-dot menu
+  const [governmentCollaborations, setGovernmentCollaborations] = useState(item.government_collaborations || []);
+  useEffect(() => { setGovernmentCollaborations(item.government_collaborations || []); }, [item.id, item.government_collaborations]);
   const author = item.author;
   const place = [author?.city, author?.state].filter(Boolean).join(", ");
 
@@ -86,7 +88,7 @@ const SuggestionCard = ({
         </div>
       </div>
 
-      <GovernmentCollaborationBadges items={item.government_collaborations} />
+      <GovernmentCollaborationBadges items={governmentCollaborations} />
 
       {/* Category + role chips */}
       <div className="flex flex-wrap gap-2">
@@ -131,7 +133,7 @@ const SuggestionCard = ({
       )}
 
       {/* Collaboration is only offered for this top-level suggestion, never its replies. */}
-      {post && <GovernmentCollaborateButton post={post} suggestion={item} />}
+      {post && <GovernmentCollaborateButton post={post} suggestion={item} onCompleted={(collaboration) => setGovernmentCollaborations((items) => [...items, collaboration])} />}
 
       {/* Actions */}
       <div className="flex items-center justify-between">
