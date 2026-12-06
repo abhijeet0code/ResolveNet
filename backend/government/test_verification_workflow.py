@@ -1,6 +1,7 @@
 from unittest.mock import patch, MagicMock
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -15,6 +16,7 @@ User = get_user_model()
 @override_settings(GOVERNMENT_ADMIN_EMAIL="admin@example.com")
 class GovernmentVerificationWorkflowTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.applicant = User.objects.create_user(
             username="official@example.gov.in",
             email="official@example.gov.in",
@@ -63,6 +65,11 @@ class GovernmentVerificationWorkflowTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(GovernmentVerificationRequest.objects.count(), 1)
+        saved_request = GovernmentVerificationRequest.objects.get()
+        self.assertEqual(saved_request.applicant_name, "Test Government Applicant")
+        self.assertEqual(saved_request.office_address, "Municipal Office, Golghar Road, Gorakhpur")
+        self.assertEqual(saved_request.district, "Gorakhpur")
+        self.assertEqual(saved_request.state, "Uttar Pradesh")
         self.assertFalse(Department.objects.filter(name__iexact="Municipal Engineering Department").exists())
         self.assertFalse(DepartmentMembership.objects.filter(user=self.applicant).exists())
 
@@ -127,6 +134,73 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.authenticate(other_admin)
         response = self.client.get("/api/government/admin/verification-requests/")
         self.assertEqual(response.status_code, 403)
+
+    @patch("government.application_views.supabase")
+    def test_duplicate_pending_application_is_rejected(self, storage):
+        storage.storage.from_.return_value = MagicMock()
+        self.authenticate(self.applicant)
+        first = self.client.post(
+            "/api/government/apply/",
+            self.application_data(),
+            format="multipart",
+        )
+        second = self.client.post(
+            "/api/government/apply/",
+            self.application_data(),
+            format="multipart",
+        )
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(GovernmentVerificationRequest.objects.count(), 1)
+
+    def test_unapproved_department_is_not_visible_for_tagging(self):
+        active_department = Department.objects.create(
+            name="Verified Department",
+            slug="verified-department",
+        )
+        inactive_department = Department.objects.create(
+            name="Unverified Department",
+            slug="unverified-department",
+        )
+        DepartmentMembership.objects.create(
+            user=self.applicant,
+            department=active_department,
+            designation="Engineer",
+            is_active=True,
+        )
+        self.authenticate(self.applicant)
+        response = self.client.get("/api/government/departments/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [active_department.id])
+        self.assertNotIn(inactive_department.id, [item["id"] for item in response.data])
+
+    def test_non_designated_superuser_cannot_approve_application(self):
+        other_admin = User.objects.create_superuser(
+            username="other-approver",
+            email="another-admin@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        application = GovernmentVerificationRequest.objects.create(
+            user=self.applicant,
+            department_name="Municipal Engineering Department",
+            official_email="official@example.gov.in",
+            phone="+91 9876543210",
+            designation="Assistant Engineer",
+        )
+        self.authenticate(other_admin)
+        response = self.client.post(
+            f"/api/government/admin/verification-requests/{application.pk}/approve/",
+            {"review_note": "Not authorised."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        application.refresh_from_db()
+        self.assertEqual(application.status, GovernmentVerificationRequest.Status.PENDING)
+        self.assertFalse(DepartmentMembership.objects.filter(user=self.applicant).exists())
+
+    def test_unauthenticated_user_cannot_read_public_profile(self):
+        response = self.client.get(f"/api/auth/profiles/{self.applicant.pk}/")
+        self.assertEqual(response.status_code, 401)
 
     def test_anonymous_user_cannot_submit_application(self):
         response = self.client.post(
