@@ -250,7 +250,7 @@ class GovernmentWorkspaceFeatureTests(TestCase):
             "description": "Our department will assess and coordinate this proposal.",
         }, format="json")
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data["suggestion"], str(suggestion.id))
+        self.assertEqual(str(response.data["suggestion"]), str(suggestion.id))
 
     def test_department_cannot_collaborate_with_unassigned_complaint(self):
         self.authenticate(self.official)
