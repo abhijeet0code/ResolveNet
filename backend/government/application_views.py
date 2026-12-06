@@ -2,6 +2,7 @@ import re
 import uuid
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
@@ -40,6 +41,8 @@ class GovernmentApplicationIPThrottle(SimpleRateThrottle):
             "ident": self.get_ident(request),
         }
 
+
+User = get_user_model()
 
 PRIVATE_DOCUMENT_BUCKET = "verification-documents"
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
@@ -130,6 +133,17 @@ class GovernmentApplicationSubmitView(APIView):
     def post(self, request):
         if not request.user.is_active or request.user.is_superuser:
             raise PermissionDenied("This account cannot submit a government application.")
+        admin_email = (getattr(settings, "GOVERNMENT_ADMIN_EMAIL", "") or "").strip()
+        configured_admins = User.objects.filter(
+            is_active=True,
+            is_superuser=True,
+            email__iexact=admin_email,
+        )
+        if not admin_email or configured_admins.count() != 1:
+            return Response(
+                {"detail": "Government verification is temporarily unavailable because the designated administrator is not configured correctly."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists():
             raise ValidationError({"detail": "This account already has an active government membership."})
         if GovernmentVerificationRequest.objects.filter(user=request.user, status=GovernmentVerificationRequest.Status.PENDING).exists():
@@ -205,7 +219,6 @@ class GovernmentApplicationSubmitView(APIView):
                 raise ValidationError({"detail": "You already have a pending verification request."})
             raise
 
-        admin_email = getattr(settings, "GOVERNMENT_ADMIN_EMAIL", "")
         if admin_email:
             send_mail(
                 "ResolveNet: government verification request",
