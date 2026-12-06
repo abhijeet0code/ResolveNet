@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   backend-tests:
@@ -83,16 +83,8 @@ jobs:
           cache-dependency-path: Frontend/package-lock.json
       - name: Install frontend dependencies
         run: npm ci
-      - name: Apply non-breaking dependency security fixes
-        run: npm audit fix
       - name: Check frontend dependency vulnerabilities
         run: npm audit --audit-level=high
-      - name: Upload the security-fixed lockfile for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-fixed-package-lock
-          path: Frontend/package-lock.json
-          if-no-files-found: error
       - name: Build frontend
         run: npm run build
       - name: Commit non-breaking dependency security updates to this PR branch
