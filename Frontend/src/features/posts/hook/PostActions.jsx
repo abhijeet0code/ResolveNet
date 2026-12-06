@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Heart, MessageCircle, Bookmark, Share2, Lightbulb } from "lucide-react";
 import axiosInstance from "../../../config/axiosInstance"; 
 import PostComments from "../ui/components/PostComments";
@@ -14,6 +14,11 @@ const PostActions = ({ post, postId, initialLiked, initialLikesCount, initialSav
   const [showComments, setShowComments] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestionsCount, setSuggestionsCount] = useState(initialSuggestionsCount);
+  const [governmentCollaborations, setGovernmentCollaborations] = useState(post.government_collaborations || []);
+
+  useEffect(() => {
+    setGovernmentCollaborations(post.government_collaborations || []);
+  }, [post.id, post.government_collaborations]);
 
   const toggleLike = async () => {
     // optimistic update
@@ -110,8 +115,8 @@ const PostActions = ({ post, postId, initialLiked, initialLikesCount, initialSav
       </div>
 
       <div className="px-4 pt-3 space-y-2">
-        <GovernmentCollaborationBadges items={post.government_collaborations} />
-        <GovernmentCollaborateButton post={post} />
+        <GovernmentCollaborationBadges items={governmentCollaborations} />
+        <GovernmentCollaborateButton post={post} onCompleted={(item) => setGovernmentCollaborations((items) => [...items, item])} />
       </div>
 
       {showComments && <PostComments postId={postId} />}
