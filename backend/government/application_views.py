@@ -177,7 +177,7 @@ class GovernmentApplicationSubmitView(APIView):
             errors["official_email"] = "Enter a valid official email address."
         if len(official_email) > 254:
             errors["official_email"] = "The official email address is too long."
-        if not re.fullmatch(r"\\+?[0-9][0-9\\s()-]{5,18}[0-9]", phone):
+        if not re.fullmatch(r"\+?[0-9][0-9\s()-]{5,18}[0-9]", phone):
             errors["phone"] = "Enter a valid contact number including country code if needed."
         if not designation or len(designation) > 150:
             errors["designation"] = "Enter your official designation."
