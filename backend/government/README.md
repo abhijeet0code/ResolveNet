@@ -6,7 +6,7 @@ This module provides manual government-affiliation verification, department-scop
 
 - Any signed-in, active ResolveNet account may submit an application. An applicant is not treated as a government official merely because they submit the form.
 - Submission requires a signed authorisation document, applicant details, department details and a reason for requesting access. Each account can have only one pending application.
-- Applications are rate-limited to three submissions per account per day. Invalid, unauthenticated and repeated pending requests are rejected.
+- Applications are rate-limited to three submissions per account per day and ten submissions per IP address per day. Invalid, unauthenticated and repeated pending requests are rejected. Submission is temporarily disabled if the single designated Super Admin account is not configured exactly.
 - Only one designated administrator can review applications: the Django Super Admin whose account email exactly matches `GOVERNMENT_ADMIN_EMAIL`.
 - The application fails closed if that setting is empty or more than one active Super Admin has the configured email.
 - Other Super Admin accounts cannot approve/reject requests through the API or view/edit government records through Django Admin. The Django User Admin is read-only and does not allow account promotion through the web interface.
