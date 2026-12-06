@@ -69,7 +69,7 @@ class DesignatedSupabaseAdminProvisioningTests(TestCase):
         response = Mock()
         response.raise_for_status.return_value = None
         response.json.return_value = {
-            "id": "supabase-admin-subject",
+            "id": "00000000-0000-0000-0000-000000000001",
             "email": "abhijeetsingh0code@gmail.com",
             "email_confirmed_at": "2026-12-06T00:00:00Z",
         }
@@ -96,7 +96,7 @@ class DesignatedSupabaseAdminProvisioningTests(TestCase):
         response = Mock()
         response.raise_for_status.return_value = None
         response.json.return_value = {
-            "id": "supabase-ordinary-subject",
+            "id": "00000000-0000-0000-0000-000000000002",
             "email": "ordinary@example.com",
             "email_confirmed_at": "2026-12-06T00:00:00Z",
         }
