@@ -35,6 +35,10 @@ class GovernmentVerificationRequest(models.Model):
     # Nullable for new free-text applications; retained for existing records.
     department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name="verification_requests")
     department_name = models.CharField(max_length=180, blank=True)
+    applicant_name = models.CharField(max_length=120, blank=True)
+    office_address = models.CharField(max_length=250, blank=True)
+    district = models.CharField(max_length=100, blank=True)
+    state = models.CharField(max_length=100, blank=True)
     official_email = models.EmailField()
     phone = models.CharField(max_length=20)
     designation = models.CharField(max_length=150)
