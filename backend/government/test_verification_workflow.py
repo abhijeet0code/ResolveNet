@@ -25,7 +25,7 @@ class GovernmentVerificationWorkflowTests(TestCase):
         )
         self.admin = User.objects.create_superuser(
             username="superadmin",
-            email="admin@example.com",
+            email="abhijeetsingh2305k@gmail.com",
             password="Strong-Test-Password-2026!",
         )
         self.client = APIClient()
@@ -125,10 +125,10 @@ class GovernmentVerificationWorkflowTests(TestCase):
         response = self.client.get("/api/government/admin/verification-requests/")
         self.assertEqual(response.status_code, 403)
 
-    def test_other_superuser_cannot_read_or_change_verification_requests(self):
+    def test_non_allowlisted_superuser_cannot_read_or_change_verification_requests(self):
         other_admin = User.objects.create_superuser(
             username="otheradmin",
-            email="other-admin@example.com",
+            email="not-authorised@example.com",
             password="Strong-Test-Password-2026!",
         )
         self.authenticate(other_admin)
@@ -194,10 +194,10 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertEqual(application.status, GovernmentVerificationRequest.Status.PENDING)
         self.assertFalse(DepartmentMembership.objects.filter(user=self.applicant).exists())
 
-    def test_non_designated_superuser_cannot_approve_application(self):
+    def test_non_allowlisted_superuser_cannot_approve_application(self):
         other_admin = User.objects.create_superuser(
             username="other-approver",
-            email="another-admin@example.com",
+            email="not-authorised-approver@example.com",
             password="Strong-Test-Password-2026!",
         )
         application = GovernmentVerificationRequest.objects.create(
@@ -250,41 +250,73 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
 
-    def test_only_existing_superuser_is_locked_out_when_another_superuser_is_added(self):
-        User.objects.create_superuser(
-            username="second-active-superuser",
-            email="second-admin@example.com",
+    def test_second_designated_superadmin_can_read_verification_queue(self):
+        second_admin = User.objects.create_superuser(
+            username="second-designated-admin",
+            email="abhijeetsingh0code@gmail.com",
             password="Strong-Test-Password-2026!",
         )
-        self.authenticate(self.admin)
+        self.authenticate(second_admin)
         response = self.client.get("/api/government/admin/verification-requests/")
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 200)
+
+    def test_both_designated_superadmins_can_review_the_same_pending_request(self):
+        application = GovernmentVerificationRequest.objects.create(
+            user=self.applicant,
+            department_name="Municipal Engineering Department",
+            official_email="official@example.gov.in",
+            phone="+91 9876543210",
+            designation="Assistant Engineer",
+            supporting_document_path="applications/1/test.pdf",
+        )
+        second_admin = User.objects.create_superuser(
+            username="second-designated-admin",
+            email="abhijeetsingh0code@gmail.com",
+            password="Strong-Test-Password-2026!",
+        )
+
+        for reviewer in (self.admin, second_admin):
+            self.authenticate(reviewer)
+            response = self.client.get("/api/government/admin/verification-requests/")
+            self.assertEqual(response.status_code, 200)
+
+        self.authenticate(second_admin)
+        response = self.client.post(
+            f"/api/government/admin/verification-requests/{application.pk}/approve/",
+            {"review_note": "Second designated administrator reviewed the document."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        application.refresh_from_db()
+        self.assertEqual(application.status, GovernmentVerificationRequest.Status.APPROVED)
+        self.assertEqual(application.reviewed_by_id, second_admin.pk)
 
     @patch("government.application_views.supabase")
-    def test_application_submission_fails_closed_if_multiple_active_superusers_exist(self, storage):
+    def test_applications_remain_available_when_both_designated_admins_exist(self, storage):
         User.objects.create_superuser(
-            username="second-admin-before-application",
-            email="second-admin@example.com",
+            username="second-designated-admin",
+            email="abhijeetsingh0code@gmail.com",
             password="Strong-Test-Password-2026!",
         )
+        storage.storage.from_.return_value = MagicMock()
         self.authenticate(self.applicant)
         response = self.client.post(
             "/api/government/apply/",
             self.application_data(),
             format="multipart",
         )
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
-        storage.storage.from_.return_value.upload.assert_not_called()
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(GovernmentVerificationRequest.objects.count(), 1)
 
-    def test_active_superuser_without_staff_flag_still_blocks_second_admin(self):
-        second = User.objects.create_user(
+    def test_superuser_without_staff_flag_cannot_review(self):
+        nonstaff = User.objects.create_user(
             username="nonstaff-superuser",
-            email="nonstaff-superuser@example.com",
+            email="abhijeetsingh0code@gmail.com",
             password="Strong-Test-Password-2026!",
         )
-        User.objects.filter(pk=second.pk).update(is_superuser=True, is_staff=False)
-        self.authenticate(self.admin)
+        User.objects.filter(pk=nonstaff.pk).update(is_superuser=True, is_staff=False)
+        nonstaff.refresh_from_db()
+        self.authenticate(nonstaff)
         response = self.client.get("/api/government/admin/verification-requests/")
         self.assertEqual(response.status_code, 403)
 
