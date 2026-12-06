@@ -148,7 +148,14 @@ class DepartmentComplaintAssignmentView(APIView):
         post = get_object_or_404(Post, pk=post_id)
         if post.author_id != request.user.id and not request.user.is_superuser:
             raise PermissionDenied("Only the complaint author can assign its primary department.")
-        department = get_object_or_404(Department, pk=request.data.get("department"), is_active=True)
+        department = get_object_or_404(
+            Department.objects.filter(
+                is_active=True,
+                memberships__is_active=True,
+                memberships__user__is_active=True,
+            ).distinct(),
+            pk=request.data.get("department"),
+        )
         assignment, created = PostDepartmentAssignment.objects.get_or_create(
             post=post, department=department, defaults={"assigned_by": request.user},
         )
