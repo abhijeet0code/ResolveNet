@@ -30,7 +30,7 @@ The document accepts PDF, JPG or PNG, maximum 5 MB. The server checks the file s
 
 1. Set `GOVERNMENT_ADMIN_EMAIL` to the email address of the one designated Super Admin account. The Django Super Admin account must use this same email address.
 2. Create a **private** Supabase Storage bucket named `verification-documents`.
-3. Configure email delivery if inbox notifications are required. `GOVERNMENT_ADMIN_EMAIL` is the recipient, not the applicant's email. SMTP settings (`EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`) identify the sender service. Port defaults to 587 and TLS defaults to enabled. `DEFAULT_FROM_EMAIL` is derived from `EMAIL_HOST_USER`; it does not need a separate environment entry.
+3. Configure email delivery if inbox notifications are required. `GOVERNMENT_ADMIN_EMAIL` is the recipient, not the applicant's email. SMTP settings identify the sender service. `EMAIL_HOST` and `EMAIL_HOST_PASSWORD` are required for real delivery; the sender username defaults to the same `GOVERNMENT_ADMIN_EMAIL`, so you do not need to enter another email address. Port defaults to 587 and TLS defaults to enabled. `DEFAULT_FROM_EMAIL` is derived automatically.
 4. In local development with `DEBUG=True`, Django uses the console email backend by default. The notification is printed in the backend terminal. In production, the SMTP backend sends the notification to the designated administrator.
 5. Sign in to ResolveNet with the designated Super Admin account and open **Dashboard → Government Workspace** (route: `/dashboard/government`).
 6. Open the application, compare the applicant's details with the signed authorisation letter, and contact the issuing department through an independently verified official contact channel if necessary.
@@ -67,10 +67,7 @@ If actual email notifications are required, also configure the sender service:
 
 ```env
 EMAIL_HOST=smtp.gmail.com
-EMAIL_PORT=587
-EMAIL_HOST_USER=your-sender-account@gmail.com
 EMAIL_HOST_PASSWORD=your-provider-app-password
-EMAIL_USE_TLS=True
 ```
 
 For Gmail, use an App Password, not your normal Google password. Do not put the applicant's official email in `.env`; it is submitted on the form and stored on that application record.
