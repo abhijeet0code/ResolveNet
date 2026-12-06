@@ -4,7 +4,8 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
-from posts.models import Post
+from posts.models import Post, Suggestion
+from accounts.models import Profile
 from .models import (
     Department, DepartmentMembership, PostDepartmentAssignment,
     ComplaintStatusHistory, OfficialResponse, GovernmentCollaboration,
@@ -91,6 +92,19 @@ class GovernmentWorkspaceFeatureTests(TestCase):
         self.assertEqual(department["name"], "Municipal Engineering")
         self.assertEqual(department["jurisdiction"], "City-wide municipal roads")
         self.assertNotIn("official_name", department)
+
+    def test_only_matching_verified_official_sees_the_department_tag(self):
+        self.authenticate(self.citizen)
+        citizen_response = self.client.get("/api/posts/")
+        citizen_posts = citizen_response.data["results"]
+        citizen_post = next(item for item in citizen_posts if item["id"] == str(self.post.id))
+        self.assertEqual(citizen_post["government_departments"], [])
+
+        self.authenticate(self.official)
+        official_response = self.client.get("/api/posts/")
+        official_posts = official_response.data["results"]
+        official_post = next(item for item in official_posts if item["id"] == str(self.post.id))
+        self.assertEqual(official_post["government_departments"][0]["name"], "Municipal Engineering")
 
     def test_official_inbox_is_scoped_to_active_department_memberships(self):
         self.authenticate(self.official)
@@ -186,6 +200,77 @@ class GovernmentWorkspaceFeatureTests(TestCase):
             post=self.post,
             created_by=self.official,
         ).exists())
+        duplicate = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "title": "Duplicate road repair coordination",
+            "description": "A second collaboration by the same department must be rejected.",
+        }, format="json")
+        self.assertEqual(duplicate.status_code, 400)
+        public_list = self.client.get(f"/api/government/collaborations/?post={self.post.id}")
+        self.assertEqual(public_list.status_code, 200)
+        self.assertEqual(len(public_list.data), 1)
+        self.authenticate(self.citizen)
+        citizen_public_list = self.client.get(f"/api/government/collaborations/?post={self.post.id}")
+        self.assertEqual(citizen_public_list.status_code, 200)
+        self.assertEqual(len(citizen_public_list.data), 1)
+        self.assertEqual(citizen_public_list.data[0]["department_name"], "Municipal Engineering")
+
+    def test_official_can_only_collaborate_with_their_own_tagged_department(self):
+        self.authenticate(self.other_official)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "title": "Cross-department attempt", "description": "An official from another department must be denied.",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(GovernmentCollaboration.objects.exists())
+
+    def test_unverified_government_occupation_does_not_grant_collaboration(self):
+        applicant = User.objects.create_user(
+            username="applicant@example.gov.in", email="applicant@example.gov.in",
+            password="Strong-Test-Password-2026!",
+        )
+        Profile.objects.create(user=applicant, occupation=Profile.Occupation.GOVERNMENT_OFFICIAL)
+        self.authenticate(applicant)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "title": "Unverified attempt", "description": "Occupation alone must not grant permissions.",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(GovernmentCollaboration.objects.exists())
+
+    def test_department_collaboration_can_be_created_for_top_level_suggestion(self):
+        suggestion = Suggestion.objects.create(
+            post=self.post, author=self.citizen, text="Install reflective road markers",
+            title="Reflective road markers", description="Install markers at the dangerous turn."
+        )
+        self.authenticate(self.official)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "suggestion": str(suggestion.id), "title": "Department support",
+            "description": "Our department will assess and coordinate this proposal.",
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(str(response.data["suggestion"]), str(suggestion.id))
+
+    def test_department_cannot_collaborate_with_unassigned_complaint(self):
+        self.authenticate(self.official)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.other_post.id),
+            "title": "Wrong department", "description": "This must not be accepted.",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_reply_cannot_be_collaborated_with(self):
+        root = Suggestion.objects.create(post=self.post, author=self.citizen, text="Root idea")
+        reply = Suggestion.objects.create(post=self.post, author=self.citizen, parent=root, text="Reply")
+        self.authenticate(self.official)
+        response = self.client.post("/api/government/collaborations/", {
+            "department": self.department.id, "post": str(self.post.id),
+            "suggestion": str(reply.id), "title": "Reply collaboration",
+            "description": "Replies are not valid collaboration targets.",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(GovernmentCollaboration.objects.filter(suggestion=reply).exists())
 
     def test_citizen_cannot_create_department_collaboration(self):
         self.authenticate(self.citizen)

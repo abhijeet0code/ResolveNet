@@ -464,6 +464,7 @@ const SolutionRoomModal = ({ post, onClose, onCountChange }) => {
                   <SuggestionCard
                     key={s.id}
                     item={s}
+                    post={post}
                     repliesState={repliesById[s.id]}
                     onUpvote={toggleUpvote}
                     onDownvote={toggleDownvote}

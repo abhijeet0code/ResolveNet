@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Heart, MessageCircle, Bookmark, Share2, Lightbulb } from "lucide-react";
 import axiosInstance from "../../../config/axiosInstance"; 
 import PostComments from "../ui/components/PostComments";
 import SolutionRoomModal from "../ui/components/SolutionRoomModal";
 import PulseHeart from './PulseHeart';
+import GovernmentCollaborateButton, { GovernmentCollaborationBadges } from "../ui/components/GovernmentCollaboration";
 
 
 const PostActions = ({ post, postId, initialLiked, initialLikesCount, initialSaved, commentsCount, initialSuggestionsCount = 0 }) => {
@@ -13,6 +14,11 @@ const PostActions = ({ post, postId, initialLiked, initialLikesCount, initialSav
   const [showComments, setShowComments] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestionsCount, setSuggestionsCount] = useState(initialSuggestionsCount);
+  const [governmentCollaborations, setGovernmentCollaborations] = useState(post.government_collaborations || []);
+
+  useEffect(() => {
+    setGovernmentCollaborations(post.government_collaborations || []);
+  }, [post.id, post.government_collaborations]);
 
   const toggleLike = async () => {
     // optimistic update
@@ -106,6 +112,11 @@ const PostActions = ({ post, postId, initialLiked, initialLikesCount, initialSav
             strokeWidth={1.8}
           />
         </button>
+      </div>
+
+      <div className="px-4 pt-3 space-y-2">
+        <GovernmentCollaborationBadges items={governmentCollaborations} />
+        <GovernmentCollaborateButton post={post} onCompleted={(item) => setGovernmentCollaborations((items) => [...items, item])} />
       </div>
 
       {showComments && <PostComments postId={postId} />}

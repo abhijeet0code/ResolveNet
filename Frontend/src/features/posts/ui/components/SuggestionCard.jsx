@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ArrowBigUp,
+  ShieldCheck,
   ArrowBigDown,
   EllipsisVertical,
   Flag,
@@ -8,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import SuggestionItem, { Avatar } from "./SuggestionItem";
+import GovernmentCollaborateButton, { GovernmentCollaborationBadges } from "./GovernmentCollaboration";
 
 const CATEGORY_LABELS = {
   citizen: "Citizen",
@@ -47,6 +49,7 @@ const timeAgo = (dateString) => {
  */
 const SuggestionCard = ({
   item,
+  post,
   repliesState,
   onUpvote,
   onDownvote,
@@ -58,6 +61,8 @@ const SuggestionCard = ({
   onSelect, // sirf official ko milta hai
 }) => {
   const [menuOpen, setMenuOpen] = useState(false); // teen-dot menu
+  const [governmentCollaborations, setGovernmentCollaborations] = useState(item.government_collaborations || []);
+  useEffect(() => { setGovernmentCollaborations(item.government_collaborations || []); }, [item.id, item.government_collaborations]);
   const author = item.author;
   const place = [author?.city, author?.state].filter(Boolean).join(", ");
 
@@ -75,12 +80,15 @@ const SuggestionCard = ({
       <div className="flex items-center gap-3">
         <Avatar author={author} />
         <div className="min-w-0">
-          <p className="text-sm font-medium text-text-primary truncate">{author?.username}</p>
+          <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-text-primary truncate">{author?.username}{author?.is_government_official && <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success"><ShieldCheck className="h-3 w-3"/> Verified government</span>}</p>
+          {author?.is_government_official && author.departments?.length > 0 && <p className="text-[11px] text-text-secondary">{author.departments.map((department) => department.name + (department.jurisdiction ? " · " + department.jurisdiction : "")).join(" / ")}</p>}
           <p className="text-xs text-text-muted truncate">
             {[place, timeAgo(item.created_at)].filter(Boolean).join(" · ")}
           </p>
         </div>
       </div>
+
+      <GovernmentCollaborationBadges items={governmentCollaborations} />
 
       {/* Category + role chips */}
       <div className="flex flex-wrap gap-2">
@@ -123,6 +131,9 @@ const SuggestionCard = ({
           </ol>
         </div>
       )}
+
+      {/* Collaboration is only offered for this top-level suggestion, never its replies. */}
+      {post && <GovernmentCollaborateButton post={post} suggestion={item} onCompleted={(collaboration) => setGovernmentCollaborations((items) => [...items, collaboration])} />}
 
       {/* Actions */}
       <div className="flex items-center justify-between">

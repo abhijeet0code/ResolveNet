@@ -132,6 +132,12 @@ class GovernmentCollaboration(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["department", "post"], condition=Q(suggestion__isnull=True), name="unique_department_post_collab"),
+            models.UniqueConstraint(fields=["department", "suggestion"], condition=Q(suggestion__isnull=False), name="uniq_dept_suggestion_collab"),
+        ]
+
 
 class OfficialResponse(models.Model):
     assignment = models.ForeignKey(PostDepartmentAssignment, on_delete=models.CASCADE, related_name="official_responses")

@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
@@ -82,7 +83,7 @@ class GovernmentDashboardView(APIView):
         qs = PostDepartmentAssignment.objects.filter(department_id__in=department_ids)
         counts = {value: qs.filter(status=value).count() for value, _label in PostDepartmentAssignment.Status.choices}
         counts["total"] = qs.count()
-        counts["departments"] = list(Department.objects.filter(id__in=department_ids).values("id", "name", "slug"))
+        counts["departments"] = list(Department.objects.filter(id__in=department_ids).values("id", "name", "slug", "jurisdiction"))
         return Response(counts)
 
 
@@ -136,21 +137,57 @@ class OfficialResponseCreateView(APIView):
 
 class CollaborationCreateView(APIView):
     authentication_classes = JWT_AUTH
-    permission_classes = [IsVerifiedGovernmentOfficial]
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsVerifiedGovernmentOfficial()]
+        return [permissions.IsAuthenticated()]
+
+    def get(self, request):
+        qs = GovernmentCollaboration.objects.filter(
+            status__in=[GovernmentCollaboration.Status.ACCEPTED, GovernmentCollaboration.Status.PLANNING,
+                        GovernmentCollaboration.Status.IMPLEMENTATION, GovernmentCollaboration.Status.COMPLETED],
+            department__is_active=True,
+            post__status=Post.Status.PUBLISHED,
+        ).select_related("department", "post", "suggestion")
+        post_id = request.query_params.get("post")
+        suggestion_id = request.query_params.get("suggestion")
+        if not post_id and not suggestion_id:
+            raise ValidationError({"detail": "Filter collaborations by a post or suggestion ID."})
+        if post_id:
+            qs = qs.filter(post_id=post_id)
+        if suggestion_id:
+            qs = qs.filter(suggestion_id=suggestion_id, suggestion__parent__isnull=True)
+        return Response(CollaborationSerializer(qs, many=True).data)
 
     def post(self, request):
         serializer = CollaborationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        post = serializer.validated_data["post"]
+        if post.status != Post.Status.PUBLISHED:
+            raise PermissionDenied("Only published complaints can receive government collaboration.")
         department = serializer.validated_data["department"]
         if not request.user.government_memberships.filter(
             department=department, department__is_active=True, is_active=True
         ).exists():
             raise PermissionDenied("You are not a member of the selected department.")
+        suggestion = serializer.validated_data.get("suggestion")
+        if suggestion and (suggestion.parent_id is not None or suggestion.post_id != serializer.validated_data["post"].id):
+            raise ValidationError({"suggestion": "Collaboration is available only on a top-level suggestion belonging to this complaint."})
         if not PostDepartmentAssignment.objects.filter(
             post=serializer.validated_data["post"], department=department, department__is_active=True
         ).exists():
             raise PermissionDenied("The selected department must be assigned to this complaint before collaborating.")
-        collaboration = serializer.save(created_by=request.user)
+        duplicate = GovernmentCollaboration.objects.filter(
+            department=department, post=serializer.validated_data["post"], suggestion=suggestion
+        ).exists()
+        if duplicate:
+            raise ValidationError({"detail": "This department has already recorded its collaboration on this item."})
+        try:
+            with transaction.atomic():
+                collaboration = serializer.save(created_by=request.user, status=GovernmentCollaboration.Status.ACCEPTED)
+        except IntegrityError:
+            raise ValidationError({"detail": "This department has already recorded its collaboration on this item."})
         audit(request, "collaboration.created", collaboration)
         return Response(CollaborationSerializer(collaboration).data, status=status.HTTP_201_CREATED)
 

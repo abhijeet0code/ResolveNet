@@ -54,9 +54,10 @@ class OfficialResponseSerializer(serializers.ModelSerializer):
 
 class CollaborationSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source="department.name", read_only=True)
+    department_jurisdiction = serializers.CharField(source="department.jurisdiction", read_only=True)
     class Meta:
         model = GovernmentCollaboration
-        fields = ["id", "department", "department_name", "post", "suggestion", "title", "description", "status", "created_at", "updated_at"]
+        fields = ["id", "department", "department_name", "department_jurisdiction", "post", "suggestion", "title", "description", "status", "created_at", "updated_at"]
         read_only_fields = ["id", "department_name", "status", "created_at", "updated_at"]
 
     def validate(self, attrs):
@@ -64,4 +65,8 @@ class CollaborationSerializer(serializers.ModelSerializer):
         post = attrs.get("post")
         if suggestion and suggestion.post_id != post.id:
             raise serializers.ValidationError({"suggestion": "The selected suggestion must belong to the selected complaint."})
+        if suggestion and suggestion.parent_id is not None:
+            raise serializers.ValidationError({"suggestion": "Replies cannot be selected for government collaboration."})
+        if not attrs.get("title", "").strip() or not attrs.get("description", "").strip():
+            raise serializers.ValidationError({"detail": "A collaboration title and description are required."})
         return attrs
