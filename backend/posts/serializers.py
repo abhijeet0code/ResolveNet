@@ -36,6 +36,12 @@ def _author_payload(user):
             "avatar_url": None,
             "city": "",
             "state": "",
+            "is_government_official": user.government_memberships.filter(is_active=True, department__is_active=True).exists(),
+            "departments": [
+                {"id": membership.department_id, "name": membership.department.name,
+                 "jurisdiction": membership.department.jurisdiction}
+                for membership in user.government_memberships.filter(is_active=True, department__is_active=True).select_related("department")
+            ],
         }
 
     return {
