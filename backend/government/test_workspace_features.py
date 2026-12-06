@@ -93,6 +93,19 @@ class GovernmentWorkspaceFeatureTests(TestCase):
         self.assertEqual(department["jurisdiction"], "City-wide municipal roads")
         self.assertNotIn("official_name", department)
 
+    def test_only_matching_verified_official_sees_the_department_tag(self):
+        self.authenticate(self.citizen)
+        citizen_response = self.client.get("/api/posts/")
+        citizen_posts = citizen_response.data["results"]
+        citizen_post = next(item for item in citizen_posts if item["id"] == str(self.post.id))
+        self.assertEqual(citizen_post["government_departments"], [])
+
+        self.authenticate(self.official)
+        official_response = self.client.get("/api/posts/")
+        official_posts = official_response.data["results"]
+        official_post = next(item for item in official_posts if item["id"] == str(self.post.id))
+        self.assertEqual(official_post["government_departments"][0]["name"], "Municipal Engineering")
+
     def test_official_inbox_is_scoped_to_active_department_memberships(self):
         self.authenticate(self.official)
         response = self.client.get("/api/government/inbox/")
@@ -196,6 +209,11 @@ class GovernmentWorkspaceFeatureTests(TestCase):
         public_list = self.client.get(f"/api/government/collaborations/?post={self.post.id}")
         self.assertEqual(public_list.status_code, 200)
         self.assertEqual(len(public_list.data), 1)
+        self.authenticate(self.citizen)
+        citizen_public_list = self.client.get(f"/api/government/collaborations/?post={self.post.id}")
+        self.assertEqual(citizen_public_list.status_code, 200)
+        self.assertEqual(len(citizen_public_list.data), 1)
+        self.assertEqual(citizen_public_list.data[0]["department_name"], "Municipal Engineering")
 
     def test_official_can_only_collaborate_with_their_own_tagged_department(self):
         self.authenticate(self.other_official)
