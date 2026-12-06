@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from feedback_main.supabase_storage import get_public_image_url
 from .models import Post, PostMedia, Comment, Suggestion
+from government.models import PostDepartmentAssignment, GovernmentCollaboration
 
 
 class PostMediaSerializer(serializers.ModelSerializer):
@@ -44,6 +45,12 @@ def _author_payload(user):
         "avatar_url": get_public_image_url(bucket="avatars", path=profile.avatar_path),
         "city": profile.city,
         "state": profile.state,
+        "is_government_official": user.government_memberships.filter(is_active=True, department__is_active=True).exists(),
+        "departments": [
+            {"id": membership.department_id, "name": membership.department.name,
+             "jurisdiction": membership.department.jurisdiction}
+            for membership in user.government_memberships.filter(is_active=True, department__is_active=True).select_related("department")
+        ],
     }
 
 
@@ -67,6 +74,7 @@ class SuggestionSerializer(serializers.ModelSerializer):
     is_upvoted = serializers.SerializerMethodField()
     is_mine = serializers.SerializerMethodField()  # kya ye suggestion meri hai (menu me Delete/Report ke liye)
     replies_count = serializers.SerializerMethodField()
+    government_collaborations = serializers.SerializerMethodField()
 
     # "Needs" — chhoti chhoti lines ki list (max 10)
     needs = serializers.ListField(
@@ -93,6 +101,7 @@ class SuggestionSerializer(serializers.ModelSerializer):
             "is_upvoted",
             "is_mine",
             "replies_count",
+            "government_collaborations",
             "approx_budget",
             "approx_start",
             "approx_end",
@@ -161,6 +170,17 @@ class SuggestionSerializer(serializers.ModelSerializer):
         annotated = getattr(suggestion, "replies_total", None)
         return annotated if annotated is not None else suggestion.replies.count()
 
+    def get_government_collaborations(self, suggestion):
+        qs = suggestion.government_collaborations.filter(
+            status__in=["accepted", "planning", "implementation", "completed"],
+            department__is_active=True,
+        ).select_related("department")
+        return [{"id": str(item.id), "department_id": item.department_id,
+                 "department_name": item.department.name,
+                 "department_jurisdiction": item.department.jurisdiction,
+                 "title": item.title, "description": item.description}
+                for item in qs]
+
 
 class SuggestionManageSerializer(serializers.ModelSerializer):
     """Official ke liye: budget aur time badalna."""
@@ -188,6 +208,8 @@ class PostSerializer(serializers.ModelSerializer):
     suggestions_count = serializers.SerializerMethodField()
     is_liked = serializers.SerializerMethodField()
     is_saved = serializers.SerializerMethodField()
+    government_departments = serializers.SerializerMethodField()
+    government_collaborations = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
@@ -207,6 +229,8 @@ class PostSerializer(serializers.ModelSerializer):
             "suggestions_count",
             "is_liked",
             "is_saved",
+            "government_departments",
+            "government_collaborations",
             "created_at",
             "updated_at",
         ]
@@ -248,3 +272,23 @@ class PostSerializer(serializers.ModelSerializer):
     def get_is_saved(self, post):
         user = self._request_user()
         return bool(user and post.saves.filter(user=user).exists())
+
+    def get_government_departments(self, post):
+        assignments = PostDepartmentAssignment.objects.filter(
+            post=post, department__is_active=True
+        ).select_related("department")
+        return [{"id": item.department_id, "name": item.department.name,
+                 "jurisdiction": item.department.jurisdiction, "status": item.status}
+                for item in assignments]
+
+    def get_government_collaborations(self, post):
+        collaborations = GovernmentCollaboration.objects.filter(
+            post=post, suggestion__isnull=True,
+            status__in=["accepted", "planning", "implementation", "completed"],
+            department__is_active=True,
+        ).select_related("department")
+        return [{"id": str(item.id), "department_id": item.department_id,
+                 "department_name": item.department.name,
+                 "department_jurisdiction": item.department.jurisdiction,
+                 "title": item.title, "description": item.description}
+                for item in collaborations]
