@@ -20,6 +20,7 @@ from feedback_main.supabase_storage import (
 )
 
 from .utils import get_embedding
+from government.permissions import IsResolveNetSuperAdmin
 
 
 class RegisterView(generics.CreateAPIView):
@@ -95,6 +96,7 @@ class CurrentUserView(APIView):
             "username": request.user.username,
             "profile_complete": bool(profile),
             "is_superuser": request.user.is_superuser,
+            "can_review_government_requests": IsResolveNetSuperAdmin().has_permission(request, None),
         }
 
         # embed the full profile (real username, name, city, avatar, bio...)
