@@ -130,6 +130,11 @@ class GovernmentApplicationSubmitView(APIView):
     def post(self, request):
         if not request.user.is_active or request.user.is_superuser:
             raise PermissionDenied("This account cannot submit a government application.")
+        profile = Profile.objects.filter(user=request.user).only("occupation").first()
+        if not profile or profile.occupation != Profile.Occupation.GOVERNMENT_OFFICIAL:
+            raise PermissionDenied(
+                "Only accounts with the Government Official occupation can submit a government verification application."
+            )
         if not has_configured_superadmin():
             return Response(
                 {"detail": "Government verification is temporarily unavailable because no designated active Super Admin is configured."},
