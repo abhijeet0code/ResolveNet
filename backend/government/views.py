@@ -82,7 +82,7 @@ class GovernmentDashboardView(APIView):
         qs = PostDepartmentAssignment.objects.filter(department_id__in=department_ids)
         counts = {value: qs.filter(status=value).count() for value, _label in PostDepartmentAssignment.Status.choices}
         counts["total"] = qs.count()
-        counts["departments"] = list(Department.objects.filter(id__in=department_ids).values("id", "name", "slug"))
+        counts["departments"] = list(Department.objects.filter(id__in=department_ids).values("id", "name", "slug", "jurisdiction"))
         return Response(counts)
 
 
