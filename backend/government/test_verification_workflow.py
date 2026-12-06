@@ -3,7 +3,7 @@ from unittest.mock import patch, MagicMock
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
@@ -15,7 +15,6 @@ from .models import Department, DepartmentMembership, GovernmentVerificationRequ
 User = get_user_model()
 
 
-@override_settings(GOVERNMENT_ADMIN_EMAIL="admin@example.com")
 class GovernmentVerificationWorkflowTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -54,9 +53,8 @@ class GovernmentVerificationWorkflowTests(TestCase):
             ),
         }
 
-    @patch("government.application_views.send_mail")
     @patch("government.application_views.supabase")
-    def test_application_waits_for_super_admin_approval(self, storage, send_mail_mock):
+    def test_application_waits_for_super_admin_approval(self, storage):
         storage.storage.from_.return_value = MagicMock()
         self.authenticate(self.applicant)
         response = self.client.post(
