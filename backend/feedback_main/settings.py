@@ -150,6 +150,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": "30/hour",
         "government_application": "3/day",
+        "government_application_ip": "10/day",
     },
 }
 
