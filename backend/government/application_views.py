@@ -1,4 +1,3 @@
-import os
 import uuid
 
 from django.conf import settings
@@ -103,7 +102,7 @@ class VerifiedDepartmentListView(APIView):
 
 
 class GovernmentApplicationSubmitView(APIView):
-    authentication_classes = [SupabaseAuthentication]
+    authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 
@@ -170,7 +169,7 @@ class GovernmentApplicationSubmitView(APIView):
 
 
 class AdminVerificationQueueView(APIView):
-    authentication_classes = [SupabaseAuthentication]
+    authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [IsResolveNetSuperAdmin]
 
     def get(self, request):
@@ -204,7 +203,7 @@ class AdminVerificationQueueView(APIView):
 
 
 class AdminVerificationDecisionView(APIView):
-    authentication_classes = [SupabaseAuthentication]
+    authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [IsResolveNetSuperAdmin]
 
     def post(self, request, request_id, decision):
