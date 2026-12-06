@@ -53,9 +53,8 @@ class GovernmentVerificationWorkflowTests(TestCase):
             ),
         }
 
-    @patch("government.application_views.send_mail")
     @patch("government.application_views.supabase")
-    def test_application_waits_for_super_admin_approval(self, storage, send_mail_mock):
+    def test_application_waits_for_super_admin_approval(self, storage):
         storage.storage.from_.return_value = MagicMock()
         self.authenticate(self.applicant)
         response = self.client.post(
@@ -250,3 +249,23 @@ class GovernmentVerificationWorkflowTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
+
+    def test_existing_super_admin_is_locked_out_if_second_active_superuser_exists(self):
+        User.objects.create_superuser(
+            username="second-superuser",
+            email="second@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        self.authenticate(self.admin)
+        queue_response = self.client.get("/api/government/admin/verification-requests/")
+        self.assertEqual(queue_response.status_code, 403)
+
+    def test_applicant_cannot_change_own_profile_role_to_official(self):
+        self.authenticate(self.applicant)
+        response = self.client.patch(
+            "/api/auth/profile/",
+            {"role": "official"},
+            format="json",
+        )
+        self.assertIn(response.status_code, (400, 404))
+        self.assertFalse(DepartmentMembership.objects.filter(user=self.applicant, is_active=True).exists())
