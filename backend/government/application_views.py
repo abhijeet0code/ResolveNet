@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework import permissions, status
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
@@ -27,6 +27,18 @@ from .serializers import DepartmentSerializer
 
 class GovernmentApplicationThrottle(ScopedRateThrottle):
     scope = "government_application"
+
+
+class GovernmentApplicationIPThrottle(SimpleRateThrottle):
+    """Limit bursts from one network address even when multiple accounts are used."""
+
+    scope = "government_application_ip"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": self.get_ident(request),
+        }
 
 
 PRIVATE_DOCUMENT_BUCKET = "verification-documents"
@@ -112,7 +124,7 @@ class VerifiedDepartmentListView(APIView):
 class GovernmentApplicationSubmitView(APIView):
     authentication_classes = [ResolveNetJWTAuthentication]
     permission_classes = [permissions.IsAuthenticated]
-    throttle_classes = [GovernmentApplicationThrottle]
+    throttle_classes = [GovernmentApplicationThrottle, GovernmentApplicationIPThrottle]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request):
