@@ -1,7 +1,10 @@
+import re
 import uuid
 
 from django.conf import settings
 from django.core.mail import send_mail
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
@@ -142,9 +145,13 @@ class GovernmentApplicationSubmitView(APIView):
             errors["district"] = "Enter the district."
         if not state_name or len(state_name) > 100:
             errors["state"] = "Enter the state."
-        if not official_email or len(official_email) > 254 or "@" not in official_email:
+        try:
+            validate_email(official_email)
+        except DjangoValidationError:
             errors["official_email"] = "Enter a valid official email address."
-        if not phone or len(phone) < 7 or len(phone) > 20 or not phone[-1].isdigit():
+        if len(official_email) > 254:
+            errors["official_email"] = "The official email address is too long."
+        if not re.fullmatch(r"\\+?[0-9][0-9\\s()-]{5,18}[0-9]", phone):
             errors["phone"] = "Enter a valid contact number including country code if needed."
         if not designation or len(designation) > 150:
             errors["designation"] = "Enter your official designation."
