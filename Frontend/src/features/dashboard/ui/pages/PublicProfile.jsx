@@ -37,7 +37,7 @@ export default function PublicProfile() {
           </div>
         </div>
         {profile.bio && <p className="text-sm leading-6 text-text-secondary mt-6 whitespace-pre-wrap">{profile.bio}</p>}
-        {profile.departments?.length > 0 && <div className="mt-6 border-t border-border pt-5"><h2 className="text-sm font-semibold text-text-primary mb-3">Verified department affiliation</h2><div className="space-y-2">{profile.departments.map((department, index) => <div key={index} className="rounded-lg bg-card border border-border px-4 py-3"><p className="text-sm font-medium text-text-primary">{department.name}</p><p className="text-xs text-text-muted mt-1">{department.designation}</p></div>)}</div></div>}
+        {profile.departments?.length > 0 && <div className="mt-6 border-t border-border pt-5"><h2 className="text-sm font-semibold text-text-primary mb-3">Verified department affiliation</h2><div className="space-y-2">{profile.departments.map((department, index) => <div key={index} className="rounded-lg bg-card border border-border px-4 py-3"><p className="text-sm font-medium text-text-primary">{department.name}</p><p className="text-xs text-text-muted mt-1">{department.jurisdiction || department.designation}</p></div>)}</div></div>}
         {profile.is_government_official && (
           <div className="mt-7 space-y-6 border-t border-border pt-6">
             <section>
