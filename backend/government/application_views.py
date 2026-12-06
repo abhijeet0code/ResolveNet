@@ -288,7 +288,7 @@ class AdminVerificationDecisionView(APIView):
             raise ValidationError({"decision": "Decision must be approve or reject."})
         with transaction.atomic():
             application = get_object_or_404(
-                GovernmentVerificationRequest.objects.select_for_update().select_related("user", "department"),
+                GovernmentVerificationRequest.objects.select_for_update(of=("self",)).select_related("user", "department"),
                 pk=request_id,
             )
             if application.status != GovernmentVerificationRequest.Status.PENDING:
