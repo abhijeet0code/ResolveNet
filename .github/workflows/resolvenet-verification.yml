@@ -46,7 +46,6 @@ jobs:
       SUPABASE_URL: https://example.supabase.co
       SUPABASE_PUBLISHABLE_KEY: ci-placeholder-publishable-key
       SUPABASE_SECRET_KEY: ci-placeholder-service-role-key
-      GOVERNMENT_ADMIN_EMAIL: admin@example.com
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
