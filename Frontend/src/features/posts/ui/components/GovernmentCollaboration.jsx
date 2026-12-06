@@ -70,7 +70,7 @@ export default function GovernmentCollaborateButton({ post, suggestion = null, o
         title: title.trim(),
         description: description.trim(),
       });
-      setNotice("Collaboration recorded. The public badge will appear after the post refreshes.");
+      setNotice("Collaboration recorded. The government collaboration badge is now visible on this item.");
       setOpen(false);
       setDepartments((items) => items.filter((item) => String(item.id) !== departmentId));
       setTitle(""); setDescription("");
