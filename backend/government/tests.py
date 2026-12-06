@@ -1,5 +1,5 @@
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Profile
@@ -7,7 +7,6 @@ from .models import Department, DepartmentMembership, GovernmentVerificationRequ
 from .application_views import AdminVerificationDecisionView
 
 
-@override_settings(GOVERNMENT_ADMIN_EMAIL="root@example.com")
 class GovernmentPrivilegeBoundaryTests(TestCase):
     def setUp(self):
         self.factory = APIRequestFactory()

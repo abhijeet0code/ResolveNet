@@ -1,26 +1,21 @@
-from django.conf import settings
-from django.core.mail import send_mail
-from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.jwt_authentication import ResolveNetJWTAuthentication
-from accounts.models import Profile
 from posts.models import Post, Suggestion
 
 from .models import (
-    Department, GovernmentVerificationRequest, DepartmentMembership,
+    Department, DepartmentMembership,
     PostDepartmentAssignment, ComplaintStatusHistory, GovernmentCollaboration,
     OfficialResponse, DepartmentFollow, OfficialFollow, GovernmentAuditLog,
 )
 from .permissions import IsResolveNetSuperAdmin, IsVerifiedGovernmentOfficial
 from .serializers import (
-    DepartmentSerializer, VerificationRequestSerializer, AdminVerificationSerializer,
+    DepartmentSerializer,
     AssignmentSerializer, StatusUpdateSerializer, OfficialResponseSerializer,
     CollaborationSerializer,
 )
@@ -40,108 +35,6 @@ def audit(request, action, target, metadata=None):
         metadata=metadata or {},
         ip_address=request.META.get("REMOTE_ADDR"),
     )
-
-
-class DepartmentListView(APIView):
-    authentication_classes = JWT_AUTH
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get(self, request):
-        departments = Department.objects.filter(
-            is_active=True,
-            memberships__is_active=True,
-            memberships__user__is_active=True,
-        ).annotate(
-            complaint_count=Count("complaint_assignments", distinct=True)
-        )
-        return Response(DepartmentSerializer(departments, many=True).data)
-
-
-class GovernmentApplicationView(APIView):
-    authentication_classes = JWT_AUTH
-    permission_classes = [permissions.IsAuthenticated]
-
-    def post(self, request):
-        serializer = VerificationRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        department = get_object_or_404(Department, pk=serializer.validated_data["department"].pk, is_active=True)
-        if not request.user.is_active or request.user.is_superuser:
-            raise PermissionDenied("This account cannot submit a government application.")
-        if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists():
-            raise ValidationError({"detail": "This account already has an active government membership."})
-        application, created = GovernmentVerificationRequest.objects.get_or_create(
-            user=request.user, status=GovernmentVerificationRequest.Status.PENDING,
-            defaults={**serializer.validated_data, "department": department},
-        )
-        if not created:
-            raise ValidationError({"detail": "You already have a pending verification request."})
-        # Email is a notification only; the database request remains the source of truth.
-        if settings.GOVERNMENT_ADMIN_EMAIL:
-            send_mail(
-                "ResolveNet: government verification request",
-                f"A government verification request was submitted by {request.user.email}. Department: {department.name}.",
-                settings.DEFAULT_FROM_EMAIL,
-                [settings.GOVERNMENT_ADMIN_EMAIL],
-                fail_silently=True,
-            )
-        audit(request, "government.application_submitted", application)
-        return Response(VerificationRequestSerializer(application).data, status=status.HTTP_201_CREATED)
-
-
-class AdminVerificationListView(APIView):
-    authentication_classes = JWT_AUTH
-    permission_classes = [IsResolveNetSuperAdmin]
-
-    def get(self, request):
-        qs = GovernmentVerificationRequest.objects.select_related("user", "department").order_by("created_at")
-        state = request.query_params.get("status", "pending")
-        if state in GovernmentVerificationRequest.Status.values:
-            qs = qs.filter(status=state)
-        return Response([{
-            "id": item.id, "user_id": item.user_id, "email": item.user.email,
-            "department": item.department.name, "department_id": item.department_id,
-            "official_email": item.official_email, "designation": item.designation,
-            "jurisdiction": item.jurisdiction, "reason": item.reason,
-            "status": item.status, "created_at": item.created_at,
-        } for item in qs])
-
-
-class AdminVerificationDecisionView(APIView):
-    authentication_classes = JWT_AUTH
-    permission_classes = [IsResolveNetSuperAdmin]
-
-    def post(self, request, request_id, decision):
-        if decision not in ("approve", "reject"):
-            raise ValidationError({"decision": "Decision must be approve or reject."})
-        serializer = AdminVerificationSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        with transaction.atomic():
-            application = get_object_or_404(
-                GovernmentVerificationRequest.objects.select_for_update(of=("self",)).select_related("user", "department"),
-                pk=request_id,
-            )
-            if application.status != GovernmentVerificationRequest.Status.PENDING:
-                raise ValidationError({"detail": "This request has already been reviewed."})
-            if application.user_id == request.user.id:
-                raise PermissionDenied("A Super Admin cannot approve their own application.")
-            application.reviewed_by = request.user
-            application.reviewed_at = timezone.now()
-            application.review_note = serializer.validated_data.get("review_note", "")
-            if decision == "approve":
-                profile, _ = Profile.objects.get_or_create(user=application.user)
-                profile.role = Profile.Role.OFFICIAL
-                profile.save(update_fields=["role", "updated_at"])
-                DepartmentMembership.objects.update_or_create(
-                    user=application.user, department=application.department,
-                    defaults={"designation": application.designation, "is_active": True},
-                )
-                application.status = GovernmentVerificationRequest.Status.APPROVED
-            else:
-                application.status = GovernmentVerificationRequest.Status.REJECTED
-            application.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
-            action_name = "government.application_approved" if decision == "approve" else "government.application_rejected"
-            audit(request, action_name, application, {"department_id": application.department_id})
-        return Response({"status": application.status, "review_note": application.review_note})
 
 
 class DepartmentComplaintAssignmentView(APIView):

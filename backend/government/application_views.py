@@ -2,8 +2,6 @@ import re
 import uuid
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
@@ -19,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.jwt_authentication import ResolveNetJWTAuthentication
+from .permissions import has_single_active_superuser
 from accounts.models import Profile
 from feedback_main.supabase_storage import supabase
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest, GovernmentAuditLog
@@ -41,8 +40,6 @@ class GovernmentApplicationIPThrottle(SimpleRateThrottle):
             "ident": self.get_ident(request),
         }
 
-
-User = get_user_model()
 
 PRIVATE_DOCUMENT_BUCKET = "verification-documents"
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
@@ -133,15 +130,9 @@ class GovernmentApplicationSubmitView(APIView):
     def post(self, request):
         if not request.user.is_active or request.user.is_superuser:
             raise PermissionDenied("This account cannot submit a government application.")
-        admin_email = (getattr(settings, "GOVERNMENT_ADMIN_EMAIL", "") or "").strip()
-        configured_admins = User.objects.filter(
-            is_active=True,
-            is_superuser=True,
-            email__iexact=admin_email,
-        )
-        if not admin_email or configured_admins.count() != 1:
+        if not has_single_active_superuser():
             return Response(
-                {"detail": "Government verification is temporarily unavailable because the designated administrator is not configured correctly."},
+                {"detail": "Government verification is temporarily unavailable because the platform does not have exactly one active Super Admin."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists():
@@ -219,22 +210,8 @@ class GovernmentApplicationSubmitView(APIView):
                 raise ValidationError({"detail": "You already have a pending verification request."})
             raise
 
-        if admin_email:
-            send_mail(
-                "ResolveNet: government verification request",
-                (
-                    f"A government verification request needs your review.\n\n"
-                    f"Applicant: {applicant_name} (ResolveNet account: {request.user.email})\n"
-                    f"Department: {department_name}\nDesignation: {designation}\n"
-                    f"Official email: {official_email}\nContact: {phone}\n"
-                    f"Office: {office_address}, {district}, {state_name}\n"
-                    f"Jurisdiction: {jurisdiction or 'Not provided'}\n"
-                    "Sign in to ResolveNet with your Super Admin account and open Government Workspace to review the private authorisation document."
-                ),
-                settings.DEFAULT_FROM_EMAIL,
-                [admin_email],
-                fail_silently=True,
-            )
+        # The protected Government Workspace queue is the notification inbox.
+        # No administrator or applicant email configuration is required.
         return Response({"id": application.id, "status": application.status, "message": "Your request has been submitted for manual review."}, status=status.HTTP_201_CREATED)
 
 

@@ -115,10 +115,9 @@ DATABASES = {
 SUPABASE_URL = config("SUPABASE_URL")
 SUPABASE_PUBLISHABLE_KEY = config("SUPABASE_PUBLISHABLE_KEY")
 SUPABASE_SECRET_KEY = config("SUPABASE_SECRET_KEY")
-GOVERNMENT_ADMIN_EMAIL = config("GOVERNMENT_ADMIN_EMAIL", default="")
 
-# Use real SMTP automatically when its host and password are configured.
-# Otherwise, print notification emails in the backend terminal.
+# Optional outbound mail is used only for existing department complaint alerts.
+# Government verification requests are reviewed from the protected dashboard queue.
 EMAIL_HOST = config("EMAIL_HOST", default="")
 EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_BACKEND = config(
@@ -130,10 +129,13 @@ EMAIL_BACKEND = config(
     ),
 )
 EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
-EMAIL_HOST_USER = config("EMAIL_HOST_USER", default=GOVERNMENT_ADMIN_EMAIL)
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
 EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
 EMAIL_USE_SSL = config("EMAIL_USE_SSL", default=False, cast=bool)
-DEFAULT_FROM_EMAIL = EMAIL_HOST_USER or "noreply@resolvenet.local"
+DEFAULT_FROM_EMAIL = config(
+    "DEFAULT_FROM_EMAIL",
+    default=EMAIL_HOST_USER or "noreply@resolvenet.local",
+)
 EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=10, cast=int)
 
 JWT_ISSUER = "resolvenet"

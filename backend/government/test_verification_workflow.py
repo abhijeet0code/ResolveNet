@@ -3,7 +3,7 @@ from unittest.mock import patch, MagicMock
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
@@ -15,7 +15,6 @@ from .models import Department, DepartmentMembership, GovernmentVerificationRequ
 User = get_user_model()
 
 
-@override_settings(GOVERNMENT_ADMIN_EMAIL="admin@example.com")
 class GovernmentVerificationWorkflowTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -54,9 +53,8 @@ class GovernmentVerificationWorkflowTests(TestCase):
             ),
         }
 
-    @patch("government.application_views.send_mail")
     @patch("government.application_views.supabase")
-    def test_application_waits_for_super_admin_approval(self, storage, send_mail_mock):
+    def test_application_waits_for_super_admin_approval(self, storage):
         storage.storage.from_.return_value = MagicMock()
         self.authenticate(self.applicant)
         response = self.client.post(
@@ -251,3 +249,41 @@ class GovernmentVerificationWorkflowTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
+
+    def test_only_existing_superuser_is_locked_out_when_another_superuser_is_added(self):
+        User.objects.create_superuser(
+            username="second-active-superuser",
+            email="second-admin@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        self.authenticate(self.admin)
+        response = self.client.get("/api/government/admin/verification-requests/")
+        self.assertEqual(response.status_code, 403)
+
+    @patch("government.application_views.supabase")
+    def test_application_submission_fails_closed_if_multiple_active_superusers_exist(self, storage):
+        User.objects.create_superuser(
+            username="second-admin-before-application",
+            email="second-admin@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        self.authenticate(self.applicant)
+        response = self.client.post(
+            "/api/government/apply/",
+            self.application_data(),
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
+        storage.storage.from_.return_value.upload.assert_not_called()
+
+    def test_active_superuser_without_staff_flag_still_blocks_second_admin(self):
+        second = User.objects.create_user(
+            username="nonstaff-superuser",
+            email="nonstaff-superuser@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        User.objects.filter(pk=second.pk).update(is_superuser=True, is_staff=False)
+        self.authenticate(self.admin)
+        response = self.client.get("/api/government/admin/verification-requests/")
+        self.assertEqual(response.status_code, 403)

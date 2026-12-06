@@ -1,7 +1,8 @@
-from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
+
+from government.permissions import is_the_only_active_superuser
 
 from .models import Profile
 
@@ -12,21 +13,7 @@ class DesignatedAdminUserViewOnly(UserAdmin):
     """No superuser can create/promote accounts through the Django Admin UI."""
 
     def _is_designated_admin(self, request):
-        configured_email = (getattr(settings, "GOVERNMENT_ADMIN_EMAIL", "") or "").strip().casefold()
-        user = request.user
-        return bool(
-            user
-            and user.is_active
-            and user.is_staff
-            and user.is_superuser
-            and configured_email
-            and (user.email or "").strip().casefold() == configured_email
-            and User.objects.filter(
-                is_active=True,
-                is_superuser=True,
-                email__iexact=configured_email,
-            ).count() == 1
-        )
+        return is_the_only_active_superuser(request.user)
 
     def has_module_permission(self, request):
         return self._is_designated_admin(request)
