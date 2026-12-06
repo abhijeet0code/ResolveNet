@@ -280,8 +280,15 @@ class PostSerializer(serializers.ModelSerializer):
         return bool(user and post.saves.filter(user=user).exists())
 
     def get_government_departments(self, post):
+        request = self.context.get("request")
+        viewer = request.user if request else None
+        if not viewer or not viewer.is_authenticated:
+            return []
+        department_ids = viewer.government_memberships.filter(
+            is_active=True, department__is_active=True
+        ).values_list("department_id", flat=True)
         assignments = PostDepartmentAssignment.objects.filter(
-            post=post, department__is_active=True
+            post=post, department_id__in=department_ids, department__is_active=True
         ).select_related("department")
         return [{"id": item.department_id, "name": item.department.name,
                  "jurisdiction": item.department.jurisdiction, "status": item.status}
