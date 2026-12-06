@@ -29,7 +29,7 @@ urlpatterns = [
     path("dashboard/", GovernmentDashboardView.as_view(), name="government-dashboard"),
     path("assignments/<int:assignment_id>/status/", GovernmentStatusUpdateView.as_view(), name="government-status-update"),
     path("assignments/<int:assignment_id>/responses/", OfficialResponseCreateView.as_view(), name="government-official-response"),
-    path("collaborations/", CollaborationCreateView.as_view(), name="government-collaboration-create"),
+    path("collaborations/", CollaborationCreateView.as_view(), name="government-collaboration-list-create"),
     path("departments/<int:department_id>/follow/", FollowDepartmentView.as_view(), name="department-follow"),
     path("officials/<int:official_id>/follow/", FollowOfficialView.as_view(), name="official-follow"),
 ]
