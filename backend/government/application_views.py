@@ -103,8 +103,8 @@ def _department_for_approval(application):
         name=name,
         slug=slug,
         jurisdiction=application.jurisdiction,
-        city="",
-        state="",
+        city=application.district,
+        state=application.state,
         is_active=True,
     )
 
