@@ -7,7 +7,7 @@ on:
     branches: [main, feat/government-verification-profiles]
 
 concurrency:
-  group: resolvenet-ci-{{ github.event.pull_request.number || github.ref }}
+  group: resolvenet-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
