@@ -176,6 +176,26 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertEqual([item["id"] for item in response.data], [active_department.id])
         self.assertNotIn(inactive_department.id, [item["id"] for item in response.data])
 
+    def test_designated_admin_cannot_approve_without_authorisation_document(self):
+        application = GovernmentVerificationRequest.objects.create(
+            user=self.applicant,
+            department_name="Municipal Engineering Department",
+            applicant_name="Test Government Applicant",
+            official_email="official@example.gov.in",
+            phone="+91 9876543210",
+            designation="Assistant Engineer",
+        )
+        self.authenticate(self.admin)
+        response = self.client.post(
+            f"/api/government/admin/verification-requests/{application.pk}/approve/",
+            {"review_note": "Document missing."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        application.refresh_from_db()
+        self.assertEqual(application.status, GovernmentVerificationRequest.Status.PENDING)
+        self.assertFalse(DepartmentMembership.objects.filter(user=self.applicant).exists())
+
     def test_non_designated_superuser_cannot_approve_application(self):
         other_admin = User.objects.create_superuser(
             username="other-approver",
