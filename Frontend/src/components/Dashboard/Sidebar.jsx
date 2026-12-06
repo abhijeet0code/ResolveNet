@@ -41,11 +41,11 @@ const Sidebar = () => {
         }`}
       >
         <nav className="flex flex-col gap-1 px-3 pt-6">
-          {visibleNavItems.map(({ label, icon: Icon, path }) => (
+          {visibleNavItems.map((item) => (
             <NavLink
-              key={label}
-              to={path}
-              end={path === "/dashboard"}
+              key={item.label}
+              to={item.path}
+              end={item.path === "/dashboard"}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-2 py-3 rounded-md transition-colors ${
                   isActive
@@ -54,10 +54,10 @@ const Sidebar = () => {
                 }`
               }
             >
-              <Icon className="w-5 h-5 shrink-0" strokeWidth={1.5} />
+              <item.icon className="w-5 h-5 shrink-0" strokeWidth={1.5} />
               {expanded && (
                 <span className="text-sm font-medium whitespace-nowrap">
-                  {label}
+                  {item.label}
                 </span>
               )}
             </NavLink>
@@ -80,19 +80,19 @@ const Sidebar = () => {
 
       {/* Mobile - fixed bottom tab bar, icons only (Instagram style) */}
       <nav className="sm:hidden fixed bottom-0 left-0 right-0 bg-surface border-t border-border flex items-center justify-around py-2 z-50">
-        {visibleNavItems.map(({ label, icon: Icon, path }) => (
+        {visibleNavItems.map((item) => (
           <NavLink
-            key={label}
-            to={path}
-            end={path === "/dashboard"}
-            aria-label={label}
+            key={item.label}
+            to={item.path}
+            end={item.path === "/dashboard"}
+            aria-label={item.label}
             className={({ isActive }) =>
               `flex items-center justify-center p-2 transition-colors ${
                 isActive ? "text-primary" : "text-text-secondary hover:text-text-primary"
               }`
             }
           >
-            <Icon className="w-6 h-6" strokeWidth={1.5} />
+            <item.icon className="w-6 h-6" strokeWidth={1.5} />
           </NavLink>
         ))}
       </nav>
