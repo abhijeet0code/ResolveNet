@@ -15,6 +15,26 @@ class Migration(migrations.Migration):
         ),
         migrations.AddField(
             model_name="governmentverificationrequest",
+            name="applicant_name",
+            field=models.CharField(blank=True, max_length=120),
+        ),
+        migrations.AddField(
+            model_name="governmentverificationrequest",
+            name="office_address",
+            field=models.CharField(blank=True, max_length=250),
+        ),
+        migrations.AddField(
+            model_name="governmentverificationrequest",
+            name="district",
+            field=models.CharField(blank=True, max_length=100),
+        ),
+        migrations.AddField(
+            model_name="governmentverificationrequest",
+            name="state",
+            field=models.CharField(blank=True, max_length=100),
+        ),
+        migrations.AddField(
+            model_name="governmentverificationrequest",
             name="phone",
             field=models.CharField(default="", max_length=20),
             preserve_default=False,
