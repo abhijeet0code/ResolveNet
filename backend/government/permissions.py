@@ -21,6 +21,11 @@ class IsResolveNetSuperAdmin(BasePermission):
             and user.is_superuser
             and designated_email
             and (user.email or "").strip().casefold() == designated_email
+            and user.__class__.objects.filter(
+                is_active=True,
+                is_superuser=True,
+                email__iexact=designated_email,
+            ).count() == 1
         )
 
 
