@@ -137,7 +137,11 @@ class OfficialResponseCreateView(APIView):
 
 class CollaborationCreateView(APIView):
     authentication_classes = JWT_AUTH
-    permission_classes = [permissions.IsAuthenticated]
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsVerifiedGovernmentOfficial()]
+        return [permissions.IsAuthenticated()]
 
     def get(self, request):
         qs = GovernmentCollaboration.objects.filter(
