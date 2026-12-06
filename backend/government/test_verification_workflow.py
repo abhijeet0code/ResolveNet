@@ -276,3 +276,14 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(GovernmentVerificationRequest.objects.count(), 0)
         storage.storage.from_.return_value.upload.assert_not_called()
+
+    def test_active_superuser_without_staff_flag_still_blocks_second_admin(self):
+        second = User.objects.create_user(
+            username="nonstaff-superuser",
+            email="nonstaff-superuser@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        User.objects.filter(pk=second.pk).update(is_superuser=True, is_staff=False)
+        self.authenticate(self.admin)
+        response = self.client.get("/api/government/admin/verification-requests/")
+        self.assertEqual(response.status_code, 403)
