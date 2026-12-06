@@ -19,6 +19,20 @@ class Profile(models.Model):
 
     bio = models.TextField(blank=True,default="")
 
+    class Occupation(models.TextChoices):
+        CITIZEN = "citizen", "Citizen"
+        STUDENT = "student", "Student"
+        GOVERNMENT_OFFICIAL = "government_official", "Government Official"
+        PRIVATE_SECTOR = "private_sector", "Private Sector"
+        SELF_EMPLOYED = "self_employed", "Self-employed"
+        OTHER = "other", "Other"
+
+    occupation = models.CharField(
+        max_length=30,
+        choices=Occupation.choices,
+        default=Occupation.CITIZEN,
+    )
+
     avatar_path = models.CharField(
     max_length=500,
     blank=True,
