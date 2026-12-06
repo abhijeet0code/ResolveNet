@@ -4,7 +4,8 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, fix/single-superadmin-no-email]
+    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: resolvenet-ci-${{ github.event.pull_request.number || github.ref }}
@@ -85,5 +86,7 @@ jobs:
         run: npm ci
       - name: Check frontend dependency vulnerabilities
         run: npm audit --audit-level=high
+      - name: Lint frontend
+        run: npm run lint
       - name: Build frontend
         run: npm run build
