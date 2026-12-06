@@ -33,12 +33,16 @@ class GovernmentVerificationWorkflowTests(TestCase):
 
     def application_data(self):
         return {
+            "applicant_name": "Test Government Applicant",
             "department_name": "Municipal Engineering Department",
+            "office_address": "Municipal Office, Golghar Road, Gorakhpur",
+            "district": "Gorakhpur",
+            "state": "Uttar Pradesh",
             "official_email": "official@example.gov.in",
             "phone": "+91 9876543210",
             "designation": "Assistant Engineer",
             "jurisdiction": "Gorakhpur",
-            "reason": "Responsible for municipal road maintenance.",
+            "reason": "Responsible for municipal road maintenance and official complaint coordination.",
             "supporting_document": SimpleUploadedFile(
                 "authorisation.pdf",
                 b"%PDF-1.4\nResolveNet test authorisation",
