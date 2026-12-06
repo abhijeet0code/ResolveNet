@@ -9,6 +9,9 @@ import {
   Award,
   Image as ImageIcon,
   Inbox,
+  ShieldCheck,
+  Building2,
+  Handshake,
 } from "lucide-react";
 import axiosInstance from "../../../../config/axiosInstance";
 
@@ -42,6 +45,26 @@ const Profile = () => {
   const [saved, setSaved] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [governmentProfile, setGovernmentProfile] = useState(null);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    axiosInstance.get(`/api/auth/profiles/${user.id}/`)
+      .then((response) => { if (active) setGovernmentProfile(response.data); })
+      .catch(() => { if (active) setGovernmentProfile(null); });
+    return () => { active = false; };
+  }, [user?.id]);
+
+  const isVerifiedGovernmentOfficial = Boolean(governmentProfile?.is_government_official);
+  const profileTabs = isVerifiedGovernmentOfficial
+    ? [
+        { key: "reports", label: "Reports", icon: Grid3x3 },
+        { key: "saved", label: "Saved", icon: Bookmark },
+        { key: "tagged", label: "Tagged Posts", icon: Building2 },
+        { key: "collaborations", label: "Collaborations", icon: Handshake },
+      ]
+    : tabs;
 
   // fetch "my reports" once on mount
   useEffect(() => {
@@ -120,7 +143,12 @@ const Profile = () => {
               <p className="text-sm text-text-secondary">
                 @{profile?.username || "username"}
               </p>
-              {profile?.occupation && <p className="text-xs text-text-muted mt-1">Occupation: {profile.occupation.replaceAll("_", " ")}</p>}
+              {isVerifiedGovernmentOfficial ? (
+                <div className="mt-2 space-y-1">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success"><ShieldCheck className="h-3.5 w-3.5"/> Verified Government Official</span>
+                  {governmentProfile.departments?.map((department) => <p key={department.id} className="text-xs text-text-secondary">{department.name}{department.jurisdiction ? " · " + department.jurisdiction : ""}</p>)}
+                </div>
+              ) : profile?.occupation && profile.occupation !== "government_official" ? <p className="text-xs text-text-muted mt-1">Occupation: {profile.occupation.replaceAll("_", " ")}</p> : null}
             </div>
 
             <div className="flex items-center gap-2">
@@ -169,7 +197,7 @@ const Profile = () => {
 
         {/* Tabs */}
         <div className="flex items-center justify-center gap-8 mt-8 border-t border-border">
-          {tabs.map(({ key, label, icon: Icon }) => (
+          {profileTabs.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               onClick={() => setActiveTab(key)}
@@ -191,8 +219,8 @@ const Profile = () => {
             <p className="text-sm text-error text-center py-6">{error}</p>
           )}
 
-          {/* Badges tab */}
-          {!error && activeTab === "badges" && (
+          {/* Badges are intentionally not shown on verified government profiles. */}
+          {!isVerifiedGovernmentOfficial && !error && activeTab === "badges" && (
             <div className="flex flex-wrap gap-3 pt-6">
               {badgeDefs.map(({ key, label, tone }) => (
                 <span
@@ -203,6 +231,30 @@ const Profile = () => {
                   {label}
                 </span>
               ))}
+            </div>
+          )}
+
+          {isVerifiedGovernmentOfficial && activeTab === "tagged" && (
+            <div className="space-y-3 pt-5">
+              {(governmentProfile.tagged_posts || []).length ? governmentProfile.tagged_posts.map((item) => (
+                <button key={item.id} onClick={() => navigate(`/dashboard/posts/${item.id}`)} className="w-full rounded-xl border border-border bg-surface p-4 text-left hover:bg-card">
+                  <p className="text-sm font-semibold text-text-primary">{item.caption}</p>
+                  <p className="mt-1 text-xs text-text-secondary">{(item.government_departments || []).map((department) => department.name).join(" · ")}</p>
+                </button>
+              )) : <p className="py-10 text-center text-sm text-text-muted">No complaints have been tagged to your department yet.</p>}
+            </div>
+          )}
+
+          {isVerifiedGovernmentOfficial && activeTab === "collaborations" && (
+            <div className="space-y-3 pt-5">
+              {(governmentProfile.collaborations || []).length ? governmentProfile.collaborations.map((item) => (
+                <button key={item.id} onClick={() => navigate(`/dashboard/posts/${item.post.id}`)} className="w-full rounded-xl border border-border bg-surface p-4 text-left hover:bg-card">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-1 text-xs font-semibold text-success"><ShieldCheck className="h-3 w-3"/> Government collaborated</span>
+                  <p className="mt-2 text-sm font-semibold text-text-primary">{item.title}</p>
+                  <p className="mt-1 text-xs text-text-secondary">{item.department_name}{item.department_jurisdiction ? " · " + item.department_jurisdiction : ""}</p>
+                  <p className="mt-2 text-sm text-text-secondary">{item.suggestion?.title || item.post.caption}</p>
+                </button>
+              )) : <p className="py-10 text-center text-sm text-text-muted">No government collaborations yet.</p>}
             </div>
           )}
 
