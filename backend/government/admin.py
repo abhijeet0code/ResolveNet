@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from .permissions import is_the_only_active_superuser
+
 from .models import (
     Department, GovernmentVerificationRequest, DepartmentMembership,
     PostDepartmentAssignment, ComplaintStatusHistory, GovernmentCollaboration,
@@ -7,46 +9,17 @@ from .models import (
 )
 
 
-@admin.register(Department)
-class DepartmentAdmin(admin.ModelAdmin):
-    list_display = ("name", "city", "state", "is_active")
-    list_filter = ("is_active", "state")
-    search_fields = ("name", "city", "state", "slug")
+class DesignatedGovernmentAdminMixin:
+    """Django Admin access for government records is limited to one configured superuser."""
 
+    def _is_designated_admin(self, request):
+        return is_the_only_active_superuser(request.user)
 
-@admin.register(GovernmentVerificationRequest)
-class GovernmentVerificationRequestAdmin(admin.ModelAdmin):
-    list_display = ("user", "department", "official_email", "designation", "status", "created_at")
-    list_filter = ("status", "department")
-    search_fields = ("user__email", "official_email", "designation")
-    readonly_fields = ("user", "department", "official_email", "designation", "jurisdiction", "reason", "supporting_document_path", "status", "reviewed_by", "reviewed_at", "created_at")
+    def has_module_permission(self, request):
+        return self._is_designated_admin(request)
 
-
-@admin.register(DepartmentMembership)
-class DepartmentMembershipAdmin(admin.ModelAdmin):
-    list_display = ("user", "department", "designation", "access_level", "is_active")
-    list_filter = ("department", "access_level", "is_active")
-    search_fields = ("user__email", "department__name")
-
-
-@admin.register(PostDepartmentAssignment)
-class PostDepartmentAssignmentAdmin(admin.ModelAdmin):
-    list_display = ("post", "department", "status", "assigned_by", "updated_at")
-    list_filter = ("department", "status")
-
-
-@admin.register(GovernmentCollaboration)
-class GovernmentCollaborationAdmin(admin.ModelAdmin):
-    list_display = ("title", "department", "status", "created_by", "updated_at")
-    list_filter = ("department", "status")
-
-
-@admin.register(GovernmentAuditLog)
-class GovernmentAuditLogAdmin(admin.ModelAdmin):
-    list_display = ("action", "actor", "target_type", "target_id", "created_at")
-    list_filter = ("action",)
-    search_fields = ("actor__email", "target_id", "action")
-    readonly_fields = ("actor", "action", "target_type", "target_id", "metadata", "ip_address", "created_at")
+    def has_view_permission(self, request, obj=None):
+        return self._is_designated_admin(request)
 
     def has_add_permission(self, request):
         return False
@@ -56,3 +29,74 @@ class GovernmentAuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Department)
+class DepartmentAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("name", "city", "state", "is_active")
+    list_filter = ("is_active", "state")
+    search_fields = ("name", "city", "state", "slug")
+    readonly_fields = tuple(field.name for field in Department._meta.fields)
+
+
+@admin.register(GovernmentVerificationRequest)
+class GovernmentVerificationRequestAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("applicant_name", "user", "department_name", "official_email", "designation", "status", "created_at")
+    list_filter = ("status", "state", "district")
+    search_fields = ("applicant_name", "user__email", "official_email", "department_name", "designation")
+    readonly_fields = tuple(field.name for field in GovernmentVerificationRequest._meta.fields)
+
+
+@admin.register(DepartmentMembership)
+class DepartmentMembershipAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("user", "department", "designation", "access_level", "is_active")
+    list_filter = ("department", "access_level", "is_active")
+    search_fields = ("user__email", "department__name")
+    readonly_fields = tuple(field.name for field in DepartmentMembership._meta.fields)
+
+
+@admin.register(PostDepartmentAssignment)
+class PostDepartmentAssignmentAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("post", "department", "status", "assigned_by", "updated_at")
+    list_filter = ("department", "status")
+    readonly_fields = tuple(field.name for field in PostDepartmentAssignment._meta.fields)
+
+
+@admin.register(GovernmentCollaboration)
+class GovernmentCollaborationAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("title", "department", "status", "created_by", "updated_at")
+    list_filter = ("department", "status")
+    readonly_fields = tuple(field.name for field in GovernmentCollaboration._meta.fields)
+
+
+@admin.register(ComplaintStatusHistory)
+class ComplaintStatusHistoryAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("assignment", "changed_by", "previous_status", "new_status", "created_at")
+    list_filter = ("new_status",)
+    readonly_fields = tuple(field.name for field in ComplaintStatusHistory._meta.fields)
+
+
+@admin.register(OfficialResponse)
+class OfficialResponseAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("assignment", "author", "is_pinned", "created_at")
+    readonly_fields = tuple(field.name for field in OfficialResponse._meta.fields)
+
+
+@admin.register(DepartmentFollow)
+class DepartmentFollowAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("department", "user", "created_at")
+    readonly_fields = tuple(field.name for field in DepartmentFollow._meta.fields)
+
+
+@admin.register(OfficialFollow)
+class OfficialFollowAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("official", "follower", "created_at")
+    readonly_fields = tuple(field.name for field in OfficialFollow._meta.fields)
+
+
+@admin.register(GovernmentAuditLog)
+class GovernmentAuditLogAdmin(DesignatedGovernmentAdminMixin, admin.ModelAdmin):
+    list_display = ("action", "actor", "target_type", "target_id", "created_at")
+    list_filter = ("action",)
+    search_fields = ("actor__email", "target_id", "action")
+    readonly_fields = tuple(field.name for field in GovernmentAuditLog._meta.fields)

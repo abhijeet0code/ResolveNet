@@ -4,7 +4,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Profile
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest
-from .views import AdminVerificationDecisionView
+from .application_views import AdminVerificationDecisionView
 
 
 class GovernmentPrivilegeBoundaryTests(TestCase):
@@ -16,6 +16,7 @@ class GovernmentPrivilegeBoundaryTests(TestCase):
         self.request = GovernmentVerificationRequest.objects.create(
             user=self.applicant, department=self.department,
             official_email="officer@example.gov.in", designation="Officer",
+            supporting_document_path="applications/test/authorisation.pdf",
         )
 
     def test_normal_user_cannot_approve_government_request(self):

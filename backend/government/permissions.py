@@ -1,14 +1,31 @@
+from django.contrib.auth import get_user_model
 from rest_framework.permissions import BasePermission
 
 
-class IsResolveNetSuperAdmin(BasePermission):
-    """Only a Django superuser can approve officials or administer the platform."""
+User = get_user_model()
 
-    message = "Only a ResolveNet Super Admin can perform this action."
+
+def has_single_active_superuser():
+    """Check that exactly one active Django superuser/staff account exists."""
+    return User.objects.filter(is_active=True, is_superuser=True).count() == 1
+
+
+def is_the_only_active_superuser(user):
+    """Return true only for the sole active Django superuser/staff account."""
+    if not user or not user.is_authenticated or not user.is_active:
+        return False
+    if not user.is_superuser or not user.is_staff:
+        return False
+    return has_single_active_superuser()
+
+
+class IsResolveNetSuperAdmin(BasePermission):
+    """Only the one active Django Super Admin can review applications."""
+
+    message = "Only the single ResolveNet Super Admin can perform this action."
 
     def has_permission(self, request, view):
-        user = request.user
-        return bool(user and user.is_authenticated and user.is_active and user.is_superuser)
+        return is_the_only_active_superuser(request.user)
 
 
 class IsVerifiedGovernmentOfficial(BasePermission):

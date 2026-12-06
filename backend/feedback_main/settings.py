@@ -107,7 +107,7 @@ DATABASES = {
         "HOST": config("DB_HOST"),
         "PORT": config("DB_PORT"),
         "OPTIONS": {
-            "sslmode": "require",
+            "sslmode": config("DB_SSLMODE", default="require"),
         },
     }
 }
@@ -115,7 +115,29 @@ DATABASES = {
 SUPABASE_URL = config("SUPABASE_URL")
 SUPABASE_PUBLISHABLE_KEY = config("SUPABASE_PUBLISHABLE_KEY")
 SUPABASE_SECRET_KEY = config("SUPABASE_SECRET_KEY")
-GOVERNMENT_ADMIN_EMAIL = config("GOVERNMENT_ADMIN_EMAIL", default="")
+
+# Optional outbound mail is used only for existing department complaint alerts.
+# Government verification requests are reviewed from the protected dashboard queue.
+EMAIL_HOST = config("EMAIL_HOST", default="")
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
+EMAIL_BACKEND = config(
+    "EMAIL_BACKEND",
+    default=(
+        "django.core.mail.backends.smtp.EmailBackend"
+        if EMAIL_HOST and EMAIL_HOST_PASSWORD
+        else "django.core.mail.backends.console.EmailBackend"
+    ),
+)
+EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
+EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
+EMAIL_USE_SSL = config("EMAIL_USE_SSL", default=False, cast=bool)
+DEFAULT_FROM_EMAIL = config(
+    "DEFAULT_FROM_EMAIL",
+    default=EMAIL_HOST_USER or "noreply@resolvenet.local",
+)
+EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=10, cast=int)
+
 JWT_ISSUER = "resolvenet"
 
 # Fail closed: every API view requires a valid Bearer JWT unless it explicitly
@@ -129,6 +151,8 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "30/hour",
+        "government_application": "3/day",
+        "government_application_ip": "10/day",
     },
 }
 

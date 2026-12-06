@@ -6,8 +6,7 @@ from django.db.models import Q
 
 
 class Department(models.Model):
-    """A public-facing government organisation that receives citizen complaints."""
-
+    """A government organisation verified and represented on ResolveNet."""
     name = models.CharField(max_length=180)
     slug = models.SlugField(max_length=200, unique=True)
     description = models.TextField(blank=True)
@@ -33,8 +32,15 @@ class GovernmentVerificationRequest(models.Model):
         REJECTED = "rejected", "Rejected"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="government_verification_requests")
-    department = models.ForeignKey(Department, on_delete=models.PROTECT, related_name="verification_requests")
+    # Nullable for new free-text applications; retained for existing records.
+    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name="verification_requests")
+    department_name = models.CharField(max_length=180, blank=True)
+    applicant_name = models.CharField(max_length=120, blank=True)
+    office_address = models.CharField(max_length=250, blank=True)
+    district = models.CharField(max_length=100, blank=True)
+    state = models.CharField(max_length=100, blank=True)
     official_email = models.EmailField()
+    phone = models.CharField(max_length=20)
     designation = models.CharField(max_length=150)
     jurisdiction = models.CharField(max_length=180, blank=True)
     reason = models.TextField(blank=True)
@@ -52,7 +58,7 @@ class GovernmentVerificationRequest(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.user_id} → {self.department_id} ({self.status})"
+        return f"{self.user_id} → {self.department_name or self.department_id} ({self.status})"
 
 
 class DepartmentMembership(models.Model):

@@ -1,17 +1,26 @@
 from django.urls import path
 
+from .application_views import (
+    VerifiedDepartmentListView,
+    GovernmentApplicationSubmitView,
+    AdminVerificationQueueView,
+    AdminVerificationDecisionView,
+)
 from .views import (
-    DepartmentListView, GovernmentApplicationView, AdminVerificationListView,
-    AdminVerificationDecisionView, DepartmentComplaintAssignmentView,
-    GovernmentInboxView, GovernmentDashboardView, GovernmentStatusUpdateView,
-    OfficialResponseCreateView, CollaborationCreateView, FollowDepartmentView,
+    DepartmentComplaintAssignmentView,
+    GovernmentInboxView,
+    GovernmentDashboardView,
+    GovernmentStatusUpdateView,
+    OfficialResponseCreateView,
+    CollaborationCreateView,
+    FollowDepartmentView,
     FollowOfficialView,
 )
 
 urlpatterns = [
-    path("departments/", DepartmentListView.as_view(), name="government-departments"),
-    path("apply/", GovernmentApplicationView.as_view(), name="government-apply"),
-    path("admin/verification-requests/", AdminVerificationListView.as_view(), name="government-verification-requests"),
+    path("departments/", VerifiedDepartmentListView.as_view(), name="government-departments"),
+    path("apply/", GovernmentApplicationSubmitView.as_view(), name="government-apply"),
+    path("admin/verification-requests/", AdminVerificationQueueView.as_view(), name="government-verification-requests"),
     path("admin/verification-requests/<int:request_id>/<str:decision>/", AdminVerificationDecisionView.as_view(), name="government-verification-decision"),
     path("posts/<uuid:post_id>/assign-department/", DepartmentComplaintAssignmentView.as_view(), name="complaint-assign-department"),
     path("inbox/", GovernmentInboxView.as_view(), name="government-inbox"),

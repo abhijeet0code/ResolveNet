@@ -11,9 +11,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-
         VectorExtension(),
-
         migrations.AddField(
             model_name='profile',
             name='embedding',
