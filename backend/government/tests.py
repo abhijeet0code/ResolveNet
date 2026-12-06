@@ -12,7 +12,7 @@ class GovernmentPrivilegeBoundaryTests(TestCase):
         self.factory = APIRequestFactory()
         self.department = Department.objects.create(name="Test Department", slug="test-department", city="Gorakhpur", state="Uttar Pradesh")
         self.applicant = User.objects.create_user(username="applicant@example.com", email="applicant@example.com", password="not-a-real-password")
-        self.admin = User.objects.create_superuser(username="root@example.com", email="root@example.com", password="not-a-real-password")
+        self.admin = User.objects.create_superuser(username="root@example.com", email="abhijeetsingh2305k@gmail.com", password="not-a-real-password")
         self.request = GovernmentVerificationRequest.objects.create(
             user=self.applicant, department=self.department,
             official_email="officer@example.gov.in", designation="Officer",
