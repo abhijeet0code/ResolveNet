@@ -103,7 +103,7 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertTrue(DepartmentMembership.objects.filter(
             user=self.applicant, department=department, is_active=True
         ).exists())
-        self.assertEqual(self.applicant.profile.role, Profile.Role.OFFICIAL)
+        self.assertEqual(Profile.objects.get(user=self.applicant).role, Profile.Role.OFFICIAL)
 
     def test_public_profile_does_not_expose_private_contact_fields(self):
         profile = Profile.objects.get(user=self.applicant)
