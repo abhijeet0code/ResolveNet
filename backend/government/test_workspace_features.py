@@ -38,6 +38,7 @@ class GovernmentWorkspaceFeatureTests(TestCase):
             slug="municipal-engineering",
             city="Gorakhpur",
             state="Uttar Pradesh",
+            jurisdiction="City-wide municipal roads",
         )
         self.other_department = Department.objects.create(
             name="Water Department",
@@ -81,6 +82,15 @@ class GovernmentWorkspaceFeatureTests(TestCase):
     def authenticate(self, user):
         token, _ = issue_access_token(user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def test_department_directory_exposes_department_name_and_jurisdiction(self):
+        self.authenticate(self.citizen)
+        response = self.client.get("/api/government/departments/")
+        self.assertEqual(response.status_code, 200)
+        department = next(item for item in response.data if item["id"] == self.department.id)
+        self.assertEqual(department["name"], "Municipal Engineering")
+        self.assertEqual(department["jurisdiction"], "City-wide municipal roads")
+        self.assertNotIn("official_name", department)
 
     def test_official_inbox_is_scoped_to_active_department_memberships(self):
         self.authenticate(self.official)
@@ -144,6 +154,9 @@ class GovernmentWorkspaceFeatureTests(TestCase):
         saved = OfficialResponse.objects.get(assignment=self.assignment)
         self.assertTrue(saved.is_pinned)
         self.assertEqual(saved.author, self.official)
+        self.assertEqual(response.data["department_name"], "Municipal Engineering")
+        self.assertEqual(response.data["department_jurisdiction"], "City-wide municipal roads")
+        self.assertNotIn("author_name", response.data)
 
     def test_citizen_cannot_create_official_response(self):
         self.authenticate(self.citizen)
