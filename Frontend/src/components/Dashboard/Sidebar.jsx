@@ -23,6 +23,14 @@ const navItems = [
 
 const Sidebar = () => {
   const [expanded, setExpanded] = useState(false);
+  const canReviewGovernment = useSelector((state) =>
+    Boolean(state.auth.user?.can_review_government_requests)
+  );
+  const visibleNavItems = navItems.map((item) =>
+    item.path === "/dashboard/government" && canReviewGovernment
+      ? { ...item, label: "Verify Officials" }
+      : item
+  );
 
   return (
     <>
@@ -72,7 +80,7 @@ const Sidebar = () => {
 
       {/* Mobile - fixed bottom tab bar, icons only (Instagram style) */}
       <nav className="sm:hidden fixed bottom-0 left-0 right-0 bg-surface border-t border-border flex items-center justify-around py-2 z-50">
-        {navItems.map(({ label, icon: Icon, path }) => (
+        {visibleNavItems.map(({ label, icon: Icon, path }) => (
           <NavLink
             key={label}
             to={path}
