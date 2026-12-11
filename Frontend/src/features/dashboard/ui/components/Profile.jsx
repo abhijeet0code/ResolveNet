@@ -10,10 +10,9 @@ import {
   Image as ImageIcon,
   Inbox,
   ShieldCheck,
-  Building2,
-  Handshake,
 } from "lucide-react";
 import axiosInstance from "../../../../config/axiosInstance";
+import GovernmentPostGrid from "./GovernmentPostGrid";
 
 // static for now — move to backend-driven data once the badges API exists
 const badgeDefs = [
@@ -122,49 +121,49 @@ const Profile = () => {
 
       <div className="max-w-3xl mx-auto px-4 sm:px-6">
         {location.state?.notice && <div role="status" className="mt-5 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">{location.state.notice}</div>}
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end gap-4 -mt-12 sm:-mt-14">
-          {/* Avatar */}
-          <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full bg-card border-4 border-background ring-2 ring-accent-light flex items-center justify-center overflow-hidden shrink-0">
+        {/* Profile identity: only the avatar overlaps the cover; the name stays below it. */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <div className="relative z-10 -mt-12 h-24 w-24 shrink-0 overflow-hidden rounded-full border-4 border-background bg-card ring-1 ring-border sm:h-28 sm:w-28">
             {profile?.avatar_url ? (
-              <img
-                src={profile.avatar_url}
-                alt={profile.full_name}
-                className="w-full h-full object-cover"
-              />
+              <img src={profile.avatar_url} alt={profile.full_name || "Profile photo"} className="h-full w-full object-cover" />
             ) : (
-              <span className="text-2xl sm:text-3xl font-semibold text-text-secondary">
+              <div className="flex h-full w-full items-center justify-center text-2xl font-semibold text-text-secondary">
                 {profile?.full_name?.[0]?.toUpperCase() ?? "?"}
-              </span>
+              </div>
             )}
           </div>
 
-          <div className="flex-1 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 pb-1">
-            <div>
-              <h1 className="text-lg sm:text-xl font-semibold text-text-primary">
-                {profile?.full_name || "Your Name"}
-              </h1>
-              <p className="text-sm text-text-secondary">
-                @{profile?.username || "username"}
-              </p>
-              {isVerifiedGovernmentOfficial ? (
-                <div className="mt-2 space-y-1">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success"><ShieldCheck className="h-3.5 w-3.5"/> Verified Government Official</span>
-                  {governmentProfile.departments?.map((department) => <p key={department.id} className="text-xs text-text-secondary">{department.name}{department.jurisdiction ? " · " + department.jurisdiction : ""}</p>)}
-                </div>
-              ) : profile?.occupation && profile.occupation !== "government_official" ? <p className="text-xs text-text-muted mt-1">Occupation: {profile.occupation.replaceAll("_", " ")}</p> : null}
-            </div>
+          <div className="min-w-0 flex-1 pt-1 sm:pt-4">
+            <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:justify-between">
+              <div className="min-w-0">
+                <h1 className="break-words text-lg font-semibold leading-tight text-text-primary sm:text-xl">
+                  {profile?.full_name || "Your Name"}
+                </h1>
+                <p className="mt-1 break-all text-sm text-text-secondary">@{profile?.username || "username"}</p>
+                {isVerifiedGovernmentOfficial ? (
+                  <div className="mt-3 space-y-1.5">
+                    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Verified Government Official
+                    </span>
+                    {governmentProfile.departments?.map((department) => (
+                      <p key={department.id} className="break-words text-xs text-text-secondary">
+                        {department.name}{department.jurisdiction ? " · " + department.jurisdiction : ""}
+                      </p>
+                    ))}
+                  </div>
+                ) : profile?.occupation && profile.occupation !== "government_official" ? (
+                  <p className="mt-2 text-xs text-text-muted">Occupation: {profile.occupation.replaceAll("_", " ")}</p>
+                ) : null}
+              </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => navigate("/dashboard/edit-profile")}
-                className="bg-primary hover:bg-primary-light text-white text-sm font-medium rounded-md px-4 py-2 transition-colors"
-              >
-                Edit Profile
-              </button>
-              <button className="border border-border text-text-secondary text-sm font-medium rounded-md px-4 py-2 hover:bg-secondary transition-colors">
-                Share
-              </button>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <button onClick={() => navigate("/dashboard/edit-profile")} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-light">
+                  Edit Profile
+                </button>
+                <button type="button" className="rounded-md border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-secondary">
+                  Share
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -239,26 +238,14 @@ const Profile = () => {
           )}
 
           {isVerifiedGovernmentOfficial && activeTab === "tagged" && (
-            <div className="space-y-3 pt-5">
-              {(governmentProfile.tagged_posts || []).length ? governmentProfile.tagged_posts.map((item) => (
-                <button key={item.id} onClick={() => navigate(`/dashboard/posts/${item.id}`)} className="w-full rounded-xl border border-border bg-surface p-4 text-left hover:bg-card">
-                  <p className="text-sm font-semibold text-text-primary">{item.caption}</p>
-                  <p className="mt-1 text-xs text-text-secondary">{(item.government_departments || []).map((department) => department.name).join(" · ")}</p>
-                </button>
-              )) : <p className="py-10 text-center text-sm text-text-muted">No complaints have been tagged to your department yet.</p>}
+            <div className="pt-4">
+              <GovernmentPostGrid items={governmentProfile.tagged_posts || []} mode="tagged" />
             </div>
           )}
 
           {isVerifiedGovernmentOfficial && activeTab === "collaborations" && (
-            <div className="space-y-3 pt-5">
-              {(governmentProfile.collaborations || []).length ? governmentProfile.collaborations.map((item) => (
-                <button key={item.id} onClick={() => navigate(`/dashboard/posts/${item.post.id}`)} className="w-full rounded-xl border border-border bg-surface p-4 text-left hover:bg-card">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-1 text-xs font-semibold text-success"><ShieldCheck className="h-3 w-3"/> Government collaborated</span>
-                  <p className="mt-2 text-sm font-semibold text-text-primary">{item.title}</p>
-                  <p className="mt-1 text-xs text-text-secondary">{item.department_name}{item.department_jurisdiction ? " · " + item.department_jurisdiction : ""}</p>
-                  <p className="mt-2 text-sm text-text-secondary">{item.suggestion?.title || item.post.caption}</p>
-                </button>
-              )) : <p className="py-10 text-center text-sm text-text-muted">No government collaborations yet.</p>}
+            <div className="pt-4">
+              <GovernmentPostGrid items={governmentProfile.collaborations || []} mode="collaborations" />
             </div>
           )}
 
