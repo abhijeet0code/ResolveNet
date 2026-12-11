@@ -116,14 +116,11 @@ const Profile = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Cover strip */}
-      <div className="h-28 sm:h-36 bg-gradient-to-r from-primary via-primary-light to-accent" />
-
-      <div className="max-w-3xl mx-auto px-4 sm:px-6">
+      <div className="max-w-3xl mx-auto px-4 pt-6 sm:px-6 sm:pt-8">
         {location.state?.notice && <div role="status" className="mt-5 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">{location.state.notice}</div>}
-        {/* Profile identity: only the avatar overlaps the cover; the name stays below it. */}
+        {/* Profile identity stays in normal document flow to prevent header overlap. */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <div className="relative z-10 -mt-12 h-24 w-24 shrink-0 overflow-hidden rounded-full border-4 border-background bg-card ring-1 ring-border sm:h-28 sm:w-28">
+          <div className="h-24 w-24 shrink-0 overflow-hidden rounded-full border border-border bg-card sm:h-28 sm:w-28">
             {profile?.avatar_url ? (
               <img src={profile.avatar_url} alt={profile.full_name || "Profile photo"} className="h-full w-full object-cover" />
             ) : (
