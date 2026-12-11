@@ -86,7 +86,7 @@ jobs:
         run: npm ci
       - name: Check frontend dependency vulnerabilities
         run: npm audit --audit-level=high
-      - name: Lint updated frontend navigation
-        run: npx eslint src/components/Dashboard/Sidebar.jsx
+      - name: Lint updated profile and navigation UI
+        run: npx eslint src/components/Dashboard/Sidebar.jsx src/features/dashboard/ui/components/Profile.jsx src/features/dashboard/ui/components/GovernmentPostGrid.jsx src/features/dashboard/ui/pages/PublicProfile.jsx
       - name: Build frontend
         run: npm run build
