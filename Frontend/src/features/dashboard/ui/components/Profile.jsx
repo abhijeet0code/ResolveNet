@@ -10,6 +10,8 @@ import {
   Image as ImageIcon,
   Inbox,
   ShieldCheck,
+  Building2,
+  Handshake,
 } from "lucide-react";
 import axiosInstance from "../../../../config/axiosInstance";
 import GovernmentPostGrid from "./GovernmentPostGrid";
@@ -77,7 +79,7 @@ const Profile = () => {
       try {
         const res = await axiosInstance.get("/api/posts/mine/");
         setReports(res.data.results || res.data);
-      } catch (err) {
+      } catch {
         setError("Couldn't load your reports.");
       } finally {
         setLoading(false);
@@ -197,7 +199,7 @@ const Profile = () => {
 
         {/* Tabs */}
         <div className="flex items-center justify-center gap-8 mt-8 border-t border-border">
-          {profileTabs.map(({ key, label, icon: Icon }) => (
+          {profileTabs.map(({ key, label, icon }) => (
             <button
               key={key}
               onClick={() => setActiveTab(key)}
@@ -207,7 +209,7 @@ const Profile = () => {
                   : "border-transparent text-text-muted hover:text-text-secondary"
               }`}
             >
-              <Icon className="w-4 h-4" strokeWidth={1.5} />
+              {React.createElement(icon, { className: "w-4 h-4", strokeWidth: 1.5 })}
               <span className="hidden sm:inline">{label}</span>
             </button>
           ))}
