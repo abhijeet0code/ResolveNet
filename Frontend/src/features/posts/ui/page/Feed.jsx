@@ -15,7 +15,7 @@ const Feed = () => {
       const res = await axiosInstance.get(url);
       setPosts((prev) => [...prev, ...res.data.results]);
       setNextUrl(res.data.next);
-    } catch (err) {
+    } catch {
       setError("Couldn't load the feed.");
     }
   };

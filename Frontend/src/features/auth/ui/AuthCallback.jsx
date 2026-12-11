@@ -34,8 +34,6 @@ const AuthCallback = () => {
           throw new Error("Django authentication failed");
         }
 
-        const user = await response.json();
-
         // Token aur uska type dono save karo, taaki axiosInstance
         // sahi prefix (Bearer) use kare Supabase requests ke liye
         localStorage.setItem("token", token);

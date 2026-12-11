@@ -27,8 +27,20 @@ export default function PublicProfile() {
       <Link to="/dashboard" className="inline-flex items-center gap-2 text-sm text-text-secondary hover:text-text-primary mb-6"><ArrowLeft size={16}/> Back</Link>
       <section className="bg-surface border border-border rounded-2xl p-6 sm:p-8">
         <div className="flex items-start gap-4">
-          <div className="w-20 h-20 rounded-full overflow-hidden border border-border bg-card flex items-center justify-center shrink-0">
-            {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover"/> : <UserRound size={30} className="text-text-muted"/>}
+          <div className="relative inline-flex shrink-0">
+            <div className="w-20 h-20 rounded-full overflow-hidden border border-border bg-card flex items-center justify-center">
+              {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover"/> : <UserRound size={30} className="text-text-muted"/>}
+            </div>
+            {profile.is_government_official === true && (
+              <span
+                role="img"
+                aria-label="Verified government official"
+                title="Verified government official"
+                className="absolute bottom-0 right-0 z-10 grid h-6 w-6 place-items-center rounded-full border-[3px] border-surface bg-success text-white shadow-sm"
+              >
+                <ShieldCheck size={13} strokeWidth={2.5}/>
+              </span>
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold text-text-primary">{profile.full_name || profile.username}</h1>{profile.is_government_official && <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs text-text-primary"><ShieldCheck size={13}/> Verified government official</span>}</div>

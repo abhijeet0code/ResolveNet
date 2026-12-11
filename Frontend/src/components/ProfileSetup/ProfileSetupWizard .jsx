@@ -259,10 +259,10 @@ const ProfileSetupWizard = ({ isEdit = false }) => {
         try {
           const applicationStatus = await axiosInstance.get("/api/government/my-application/");
           setGovernmentApplicationStatus(applicationStatus.data.status || "not_submitted");
-        } catch (statusError) {
+        } catch {
           setGovernmentApplicationStatus("unknown");
         }
-      } catch (err) {
+      } catch {
         setServerError("Couldn't load your current profile.");
       } finally {
         setLoadingInitial(false);

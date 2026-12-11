@@ -78,7 +78,7 @@ const Profile = () => {
       try {
         const res = await axiosInstance.get("/api/posts/mine/");
         setReports(res.data.results || res.data);
-      } catch (err) {
+      } catch {
         setError("Couldn't load your reports.");
       } finally {
         setLoading(false);
@@ -96,7 +96,7 @@ const Profile = () => {
       try {
         const res = await axiosInstance.get("/reports/saved/");
         setSaved(res.data);
-      } catch (err) {
+      } catch {
         setError("Couldn't load saved reports.");
       } finally {
         setLoading(false);
@@ -124,17 +124,29 @@ const Profile = () => {
         {location.state?.notice && <div role="status" className="mt-5 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">{location.state.notice}</div>}
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end gap-4 -mt-12 sm:-mt-14">
-          {/* Avatar */}
-          <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full bg-card border-4 border-background ring-2 ring-accent-light flex items-center justify-center overflow-hidden shrink-0">
-            {profile?.avatar_url ? (
-              <img
-                src={profile.avatar_url}
-                alt={profile.full_name}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span className="text-2xl sm:text-3xl font-semibold text-text-secondary">
-                {profile?.full_name?.[0]?.toUpperCase() ?? "?"}
+          {/* Verified badge is rendered only from the server-confirmed active government membership. */}
+          <div className="relative inline-flex shrink-0">
+            <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full bg-card border-4 border-background ring-2 ring-accent-light flex items-center justify-center overflow-hidden">
+              {profile?.avatar_url ? (
+                <img
+                  src={profile.avatar_url}
+                  alt={profile.full_name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-2xl sm:text-3xl font-semibold text-text-secondary">
+                  {profile?.full_name?.[0]?.toUpperCase() ?? "?"}
+                </span>
+              )}
+            </div>
+            {isVerifiedGovernmentOfficial && (
+              <span
+                role="img"
+                aria-label="Verified government official"
+                title="Verified government official"
+                className="absolute bottom-0 right-0 z-10 grid h-7 w-7 place-items-center rounded-full border-[3px] border-background bg-success text-white shadow-sm"
+              >
+                <ShieldCheck className="h-4 w-4" strokeWidth={2.5} />
               </span>
             )}
           </div>
