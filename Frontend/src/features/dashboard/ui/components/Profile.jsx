@@ -78,7 +78,7 @@ const Profile = () => {
       try {
         const res = await axiosInstance.get("/api/posts/mine/");
         setReports(res.data.results || res.data);
-      } catch (err) {
+      } catch {
         setError("Couldn't load your reports.");
       } finally {
         setLoading(false);
@@ -96,7 +96,7 @@ const Profile = () => {
       try {
         const res = await axiosInstance.get("/reports/saved/");
         setSaved(res.data);
-      } catch (err) {
+      } catch {
         setError("Couldn't load saved reports.");
       } finally {
         setLoading(false);
