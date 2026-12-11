@@ -7,37 +7,50 @@ DESIGNATED_EMAIL = "abhijeetsingh2305k@gmail.com"
 
 def correct_designated_admin_email(apps, schema_editor):
     """
-    Correct the one existing admin address previously recorded with a typo.
-    Fail loudly if the target address is already occupied rather than merging
-    or changing the wrong account.
+    Normalize the legacy admin email only when the destination is unused.
+
+    If another account already owns the destination address, preserve both
+    accounts and leave the legacy address unchanged. Never merge accounts or
+    overwrite an existing identity.
     """
     User = apps.get_model("auth", "User")
-    old_users = User.objects.using(schema_editor.connection.alias).filter(
+    database = schema_editor.connection.alias
+
+    old_users = User.objects.using(database).filter(
         email__iexact=OLD_EMAIL
     )
-    target_users = User.objects.using(schema_editor.connection.alias).filter(
+    target_users = User.objects.using(database).filter(
         email__iexact=DESIGNATED_EMAIL
     )
 
     if not old_users.exists():
         return
-    if old_users.count() != 1 or target_users.exists():
+
+    if old_users.count() != 1:
         raise RuntimeError(
-            "Cannot safely normalize the designated ResolveNet Super Admin email. "
-            "Inspect the matching auth.User records and resolve duplicate addresses manually."
+            "Multiple legacy ResolveNet admin accounts found. "
+            "Manual investigation is required."
         )
+
+    # The destination belongs to another account. Keep both identities intact.
+    if target_users.exists():
+        return
 
     old_users.update(email=DESIGNATED_EMAIL)
 
 
 def reverse_correct_designated_admin_email(apps, schema_editor):
     User = apps.get_model("auth", "User")
-    target_users = User.objects.using(schema_editor.connection.alias).filter(
+    database = schema_editor.connection.alias
+
+    target_users = User.objects.using(database).filter(
         email__iexact=DESIGNATED_EMAIL
     )
-    if target_users.count() == 1 and not User.objects.using(
-        schema_editor.connection.alias
-    ).filter(email__iexact=OLD_EMAIL).exists():
+    old_users = User.objects.using(database).filter(
+        email__iexact=OLD_EMAIL
+    )
+
+    if target_users.count() == 1 and not old_users.exists():
         target_users.update(email=OLD_EMAIL)
 
 
