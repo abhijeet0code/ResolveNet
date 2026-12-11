@@ -97,14 +97,14 @@ const Profile = () => {
       try {
         const res = await axiosInstance.get("/reports/saved/");
         setSaved(res.data);
-      } catch (err) {
+      } catch {
         setError("Couldn't load saved reports.");
       } finally {
         setLoading(false);
       }
     };
     fetchSaved();
-  }, [activeTab]);
+  }, [activeTab, saved.length]);
 
   const stats = [
     { label: "Reports", value: reports.length },
