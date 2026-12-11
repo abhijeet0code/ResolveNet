@@ -14,7 +14,6 @@ const UpperNavbar = () => {
   const user = useSelector((state) => state.auth?.user);
   const profile = user?.profile;
 
-  const [showSearch, setShowSearch] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
