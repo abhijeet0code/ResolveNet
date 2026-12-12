@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
 from accounts.models import Profile
+from organizations.models import OrganizationMembership
 from rest_framework.exceptions import ValidationError
 from .application_views import _upload_authorisation_document
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest
@@ -102,6 +103,12 @@ class GovernmentVerificationWorkflowTests(TestCase):
         department = Department.objects.get(name="Municipal Engineering Department")
         self.assertTrue(DepartmentMembership.objects.filter(
             user=self.applicant, department=department, is_active=True
+        ).exists())
+        department.refresh_from_db()
+        self.assertIsNotNone(department.organization)
+        self.assertTrue(department.organization.is_verified)
+        self.assertTrue(OrganizationMembership.objects.filter(
+            user=self.applicant, organization=department.organization, is_active=True
         ).exists())
         self.assertEqual(Profile.objects.get(user=self.applicant).role, Profile.Role.OFFICIAL)
 
