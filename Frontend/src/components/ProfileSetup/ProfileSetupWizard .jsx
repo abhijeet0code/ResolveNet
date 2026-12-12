@@ -14,6 +14,7 @@ const occupationOptions = [
   { value: "citizen", label: "Citizen" },
   { value: "student", label: "Student" },
   { value: "government_official", label: "Government Official" },
+  { value: "working_professional", label: "Working Professional" },
   { value: "private_sector", label: "Private Sector" },
   { value: "self_employed", label: "Self-employed" },
   { value: "other", label: "Other" },

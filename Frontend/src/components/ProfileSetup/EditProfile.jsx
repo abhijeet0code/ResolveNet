@@ -7,7 +7,7 @@ import { loggedUser } from "../../features/auth/state/authAction";
 
 const occupations = [
   ["citizen", "Citizen"], ["student", "Student"],
-  ["government_official", "Government Official"], ["private_sector", "Private Sector"],
+  ["government_official", "Government Official"], ["working_professional", "Working Professional"], ["private_sector", "Private Sector"],
   ["self_employed", "Self-employed"], ["other", "Other"],
 ];
 const governmentFields = [

@@ -19,6 +19,7 @@ class Profile(models.Model):
         CITIZEN = "citizen", "Citizen"
         STUDENT = "student", "Student"
         GOVERNMENT_OFFICIAL = "government_official", "Government Official"
+        WORKING_PROFESSIONAL = "working_professional", "Working Professional"
         PRIVATE_SECTOR = "private_sector", "Private Sector"
         SELF_EMPLOYED = "self_employed", "Self-employed"
         OTHER = "other", "Other"

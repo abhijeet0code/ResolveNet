@@ -1,9 +1,12 @@
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
+
+from accounts.models import Profile
 
 from .models import Organization, OrganizationMembership, OrganizationVerificationRequest
 from rest_framework.exceptions import ValidationError
@@ -167,11 +170,18 @@ class OrganizationPrivateDocumentTests(TestCase):
 
 class OrganizationApplicationToVerifiedWorkspaceTests(TestCase):
     def setUp(self):
+        # Each test must start with an isolated throttle window; otherwise
+        # previous API tests sharing the test client IP can consume this test's quota.
+        cache.clear()
         self.factory = APIRequestFactory()
         self.applicant = User.objects.create_user(
             username="principal@example.edu",
             email="principal@example.edu",
             password="not-a-real-password",
+        )
+        Profile.objects.create(
+            user=self.applicant,
+            occupation=Profile.Occupation.PRIVATE_SECTOR,
         )
         self.admin = User.objects.create_superuser(
             username="root@example.com",
