@@ -1,9 +1,15 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from .models import Organization, OrganizationMembership, OrganizationVerificationRequest
+from rest_framework.exceptions import ValidationError
+
 from .views import (
+    _store_private_file,
     AdminOrganizationVerificationDecisionView,
     OrganizationApplicationSubmitView,
     _validate_application,
@@ -131,3 +137,28 @@ class OrganizationApprovalBoundaryTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Organization.objects.exists())
+
+
+class OrganizationPrivateDocumentTests(TestCase):
+    @patch("organizations.views.supabase")
+    def test_pdf_mime_spoofing_is_rejected_before_storage(self, storage):
+        upload = SimpleUploadedFile(
+            "forged.pdf",
+            b"<html><script>alert(1)</script></html>",
+            content_type="application/pdf",
+        )
+        with self.assertRaises(ValidationError):
+            _store_private_file(upload, 99, "registration_document")
+        storage.storage.from_.assert_not_called()
+
+    @patch("organizations.views.supabase")
+    def test_valid_pdf_is_uploaded_to_private_verification_bucket(self, storage):
+        upload = SimpleUploadedFile(
+            "registration.pdf",
+            b"%PDF-1.7\n% ResolveNet verification document",
+            content_type="application/pdf",
+        )
+        path = _store_private_file(upload, 99, "registration_document")
+        self.assertTrue(path.startswith("organization-applications/99/"))
+        storage.storage.from_.assert_called_once_with("verification-documents")
+        storage.storage.from_.return_value.upload.assert_called_once()
