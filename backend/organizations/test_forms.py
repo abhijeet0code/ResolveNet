@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import User
+from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -14,6 +17,7 @@ from .views import (
     OrganizationFormCollectionView,
     OrganizationFormResponsesView,
     OrganizationFormDetailView,
+    OrganizationPublicProfileView,
     _validate_question_payload,
     _validate_answers,
 )
@@ -265,3 +269,51 @@ class OrganizationFormsPrivacyTests(TestCase):
         self.assertEqual(self.form.status, OrganizationForm.Status.CLOSED)
         self.assertFalse(self.form.allow_submissions)
         self.assertEqual(AnonymousFormResponse.objects.filter(form=self.form).count(), 1)
+
+
+    def test_public_profile_lists_only_verified_active_organization_memberships(self):
+        inactive = Organization.objects.create(
+            organization_type=Organization.Type.INDUSTRY,
+            legal_name="Unverified Company Ltd",
+            display_name="Unverified Company",
+            address="1 Test Road",
+            city="Gorakhpur",
+            state="Uttar Pradesh",
+            verified_at=timezone.now(),
+            is_verified=False,
+        )
+        OrganizationMembership.objects.create(
+            organization=inactive, user=self.owner, designation="Director",
+        )
+        request = self.factory.get(f"/api/organizations/profiles/{self.owner.id}/")
+        response = OrganizationPublicProfileView.as_view()(request, user_id=self.owner.id)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["display_name"] for item in response.data], ["Example College"])
+
+    def test_question_structure_cannot_be_replaced_after_responses_exist(self):
+        AnonymousFormResponse.objects.create(form=self.form, answers={str(self.question.id): 4})
+        request = self.factory.patch(
+            f"/api/organizations/forms/{self.form.id}/",
+            {"questions": [{"prompt": "Replacement", "question_type": "short_text"}]},
+            format="json",
+        )
+        force_authenticate(request, user=self.owner)
+        response = OrganizationFormDetailView.as_view()(request, form_id=self.form.id)
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(OrganizationFormQuestion.objects.filter(pk=self.question.id).exists())
+
+    def test_retention_command_deletes_only_expired_responses(self):
+        old_response = AnonymousFormResponse.objects.create(
+            form=self.form, answers={str(self.question.id): 2},
+        )
+        AnonymousFormResponse.objects.filter(pk=old_response.pk).update(
+            submitted_at=timezone.now() - timedelta(days=31),
+        )
+        recent_response = AnonymousFormResponse.objects.create(
+            form=self.form, answers={str(self.question.id): 4},
+        )
+        self.form.response_retention_days = 30
+        self.form.save(update_fields=["response_retention_days"])
+        call_command("purge_expired_form_responses")
+        self.assertFalse(AnonymousFormResponse.objects.filter(pk=old_response.pk).exists())
+        self.assertTrue(AnonymousFormResponse.objects.filter(pk=recent_response.pk).exists())
