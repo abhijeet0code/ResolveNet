@@ -45,7 +45,7 @@ function toQuestionPayload(question) {
   };
 }
 
-function isQuestionVisible(question, index, questions, answers) {
+function isQuestionVisible(question, questions, answers) {
   const condition = question.show_if || {};
   if (!Object.keys(condition).length) return true;
   const parent = questions[condition.question_position];
@@ -421,7 +421,7 @@ export default function OrganizationForms() {
           {tab === "fill" && activeForm && (
             <form onSubmit={submitAnswers} className="space-y-5 rounded-xl border border-border bg-surface p-5">
               <div><p className="text-xs text-text-muted">{activeForm.organization_name}</p><h2 className="mt-1 text-lg font-semibold text-text-primary">{activeForm.title}</h2><p className="mt-2 text-sm text-text-secondary">{activeForm.description}</p><p className="mt-3 text-xs text-success">Anonymous response · Your ResolveNet account identity is not attached to your answers.</p></div>
-              {activeForm.questions.map((question, index) => isQuestionVisible(question, index, activeForm.questions, answers) && <QuestionField key={question.id} question={question} answer={answers[question.id]} onChange={(id, value) => setAnswers((current) => ({ ...current, [id]: value }))}/>)}
+              {activeForm.questions.map((question, index) => isQuestionVisible(question, activeForm.questions, answers) && <QuestionField key={question.id} question={question} answer={answers[question.id]} onChange={(id, value) => setAnswers((current) => ({ ...current, [id]: value }))}/>)}
               <div className="rounded-lg border border-border bg-background p-3 text-xs text-text-secondary"><LockKeyhole size={14} className="mr-1 inline"/> Do not enter your name, ID or contact details unless the organization explicitly requests them and you consent to identifying yourself. Email questions are optional and identifying.</div>
               <div className="flex justify-end gap-2"><button type="button" onClick={() => setTab("available")} className="rounded-lg border border-border px-4 py-2 text-sm text-text-secondary">Back</button><button type="submit" disabled={saving} className="rounded-lg bg-primary px-5 py-2 text-sm font-medium text-white disabled:opacity-50"><Send size={14} className="mr-1 inline"/> {saving ? "Submitting…" : "Submit anonymously"}</button></div>
             </form>
