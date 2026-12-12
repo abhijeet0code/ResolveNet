@@ -501,7 +501,14 @@ class OrganizationFormCollectionView(APIView):
             organization__is_active=True,
         ).select_related("organization").prefetch_related("questions")
         if organization_id:
-            forms = forms.filter(organization_id=organization_id)
+            membership = _organization_membership(request.user, organization_id)
+            if not membership:
+                raise PermissionDenied("Only representatives of this organization can view its unpublished form drafts.")
+            forms = OrganizationForm.objects.filter(
+                organization_id=organization_id,
+                organization__is_verified=True,
+                organization__is_active=True,
+            ).exclude(status=OrganizationForm.Status.ARCHIVED).select_related("organization").prefetch_related("questions")
         return Response([{
             "id": str(item.id), "title": item.title, "description": item.description,
             "visibility": item.visibility, "organization_id": str(item.organization_id),
@@ -630,8 +637,8 @@ class OrganizationFormAnalyticsView(APIView):
         if form.visibility == OrganizationForm.Visibility.PRIVATE and not member:
             raise PermissionDenied("Analytics for this form are private to its organization.")
         total = form.responses.count()
-        if not member and total < MIN_PUBLIC_ANALYTICS_RESPONSES:
-            return Response({"suppressed": True, "minimum_responses": MIN_PUBLIC_ANALYTICS_RESPONSES, "response_count": total, "questions": []})
+        if not member and total < 10:
+            return Response({"suppressed": True, "minimum_responses": 10, "response_count": total, "questions": []})
         results = []
         for question in form.questions.all():
             result = {"question_id": str(question.id), "prompt": question.prompt, "question_type": question.question_type}
@@ -645,12 +652,19 @@ class OrganizationFormAnalyticsView(APIView):
                                 counts[selected] += 1
                     elif value in counts:
                         counts[value] += 1
-                result["counts"] = counts
+                if not member and any(0 < count < 3 for count in counts.values()):
+                    result["suppressed"] = True
+                else:
+                    result["counts"] = counts
             elif question.question_type == OrganizationFormQuestion.Type.RATING:
                 values = [answer.get(str(question.id)) for answer in form.responses.values_list("answers", flat=True)]
                 ratings = [value for value in values if isinstance(value, int)]
-                result["average"] = round(sum(ratings) / len(ratings), 2) if ratings else None
-                result["counts"] = {str(n): ratings.count(n) for n in range(question.rating_min, question.rating_max + 1)}
+                rating_counts = {str(n): ratings.count(n) for n in range(question.rating_min, question.rating_max + 1)}
+                if not member and any(0 < count < 3 for count in rating_counts.values()):
+                    result["suppressed"] = True
+                else:
+                    result["average"] = round(sum(ratings) / len(ratings), 2) if ratings else None
+                    result["counts"] = rating_counts
             else:
                 result["answered_count"] = sum(1 for answer in form.responses.values_list("answers", flat=True) if str(question.id) in answer)
                 # Free-text values and email answers are never included in public analytics.
