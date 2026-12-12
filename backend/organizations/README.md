@@ -26,6 +26,7 @@ Schedule this command daily using the deployment platform's scheduler/cron. The 
 
 ## Form editing and limits
 
+- Forms can be scoped to a department, branch or unit within a verified organization.
 - Draft forms can be edited freely.
 - Published forms can have their title, description, visibility and response settings updated.
 - Once a form has responses, its question structure is locked to preserve the meaning and mapping of already-submitted answers. Create a new form version when questions need to change.
