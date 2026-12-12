@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { Building2, CheckCircle2, Handshake, ShieldCheck } from "lucide-react";
+import { Building2, CheckCircle2, Handshake } from "lucide-react";
 import { useSelector } from "react-redux";
 import axiosInstance from "../../../../config/axiosInstance";
 
 export function GovernmentCollaborationBadges({ items = [] }) {
   if (!items.length) return null;
   return (
-    <div className="flex flex-wrap gap-2" aria-label="Government collaboration">
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 pt-3" aria-label="Government collaboration">
       {items.map((item) => (
         <span key={item.id} title={item.description || item.title}
-          className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-3 py-1 text-xs font-semibold text-success">
-          <ShieldCheck className="h-3.5 w-3.5" />
+          className="inline-flex items-center gap-2 text-xs font-medium text-success">
+          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
           Government collaborated · {item.department_name}
         </span>
       ))}
