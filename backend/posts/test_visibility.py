@@ -2,13 +2,19 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from posts.models import Post
+from posts.models import Post, Suggestion
 from posts.views import (
     CommentListCreateView,
     PostDetailView,
     PostLikeToggleView,
     PostSaveToggleView,
     SuggestionListCreateView,
+    SuggestionManageView,
+    SuggestionReplyListCreateView,
+    SuggestionReportView,
+    SuggestionUpvoteToggleView,
+    SuggestionVoteView,
+    SuggestionDetailView,
 )
 
 
@@ -99,4 +105,38 @@ class PostDetailVisibilityTests(TestCase):
                     response = view.as_view()(request, post_id=post.pk)
                 else:
                     response = view.as_view()(request, post_id=post.pk)
+                self.assertEqual(response.status_code, 403)
+
+    def test_suggestion_actions_cannot_reach_a_private_draft(self):
+        post = Post.objects.create(
+            author=self.author,
+            caption="Private draft",
+            status=Post.Status.DRAFT,
+        )
+        suggestion = Suggestion.objects.create(
+            post=post,
+            author=self.viewer,
+            text="A proposed solution",
+            description="A proposed solution",
+        )
+        cases = (
+            (SuggestionReplyListCreateView, "get", {"suggestion_id": suggestion.pk}),
+            (SuggestionReplyListCreateView, "post", {"suggestion_id": suggestion.pk}),
+            (SuggestionVoteView, "post", {"suggestion_id": suggestion.pk}),
+            (SuggestionUpvoteToggleView, "post", {"suggestion_id": suggestion.pk}),
+            (SuggestionReportView, "post", {"suggestion_id": suggestion.pk}),
+            (SuggestionManageView, "post", {"suggestion_id": suggestion.pk}),
+            (SuggestionDetailView, "delete", {"suggestion_id": suggestion.pk}),
+        )
+        for view, method, kwargs in cases:
+            with self.subTest(view=view.__name__, method=method):
+                if method == "get":
+                    request = self.factory.get("/api/posts/suggestions/")
+                elif method == "delete":
+                    request = self.factory.delete("/api/posts/suggestions/")
+                else:
+                    payload = {"text": "A reply"} if view is SuggestionReplyListCreateView else {"value": 1}
+                    request = self.factory.post("/api/posts/suggestions/", payload, format="json")
+                force_authenticate(request, user=self.viewer)
+                response = view.as_view()(request, **kwargs)
                 self.assertEqual(response.status_code, 403)
