@@ -38,15 +38,22 @@ export default function OrganizationForms() {
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const mine = await axiosInstance.get("/api/organizations/mine/");
-      const org = mine.data.organization;
+      let org = null;
+      try {
+        const mine = await axiosInstance.get("/api/organizations/mine/");
+        org = mine.data.organization;
+      } catch {
+        // Public visitors can browse and submit forms without an account.
+      }
       setOrganization(org);
-      const [list, available] = await Promise.all([
-        org ? axiosInstance.get("/api/organizations/forms/", { params: { organization_id: org.id } }) : axiosInstance.get("/api/organizations/forms/"),
-        axiosInstance.get("/api/organizations/forms/"),
-      ]);
-      setForms(list.data);
+      const available = await axiosInstance.get("/api/organizations/forms/");
       setAvailableForms(available.data);
+      if (org) {
+        const list = await axiosInstance.get("/api/organizations/forms/", { params: { organization_id: org.id } });
+        setForms(list.data);
+      } else {
+        setForms(available.data);
+      }
     } catch (requestError) { setError(getError(requestError)); }
     finally { setLoading(false); }
   }, []);
