@@ -71,9 +71,9 @@ class Migration(migrations.Migration):
                 ("user", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="organization_memberships", to=settings.AUTH_USER_MODEL)),
             ],
         ),
-        migrations.AddConstraint(model_name="organization", constraint=models.Index(fields=["organization_type", "is_verified", "is_active"], name="organizations_organiz_1b4d4a_idx")),
+        migrations.AddIndex(model_name="organization", index=models.Index(fields=["organization_type", "is_verified", "is_active"], name="org_type_verified_active_idx")),
         migrations.AddConstraint(model_name="organizationmembership", constraint=models.UniqueConstraint(fields=("organization", "user"), name="unique_org_user_membership")),
         migrations.AddConstraint(model_name="organizationmembership", constraint=models.UniqueConstraint(condition=models.Q(("is_active", True), ("is_primary_contact", True)), fields=("user",), name="one_active_primary_org_contact")),
         migrations.AddConstraint(model_name="organizationverificationrequest", constraint=models.UniqueConstraint(condition=models.Q(("status", "pending")), fields=("applicant",), name="one_pending_org_request_per_user")),
-        migrations.AddConstraint(model_name="organizationverificationrequest", constraint=models.Index(fields=["status", "organization_type", "created_at"], name="organizations_status_0e13c7_idx")),
+        migrations.AddIndex(model_name="organizationverificationrequest", index=models.Index(fields=["status", "organization_type", "created_at"], name="org_req_status_type_idx")),
     ]
