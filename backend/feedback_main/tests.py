@@ -15,6 +15,14 @@ class APINoStoreMiddlewareTests(SimpleTestCase):
         self.assertEqual(response["Pragma"], "no-cache")
         self.assertIn("Authorization", response["Vary"])
 
-    def test_non_api_responses_are_not_modified(self):
+    def test_non_api_responses_are_not_cached_by_this_middleware(self):
         response = self.middleware(self.factory.get("/health/"))
         self.assertNotIn("Cache-Control", response)
+
+    def test_all_responses_receive_browser_security_headers(self):
+        response = self.middleware(self.factory.get("/health/"))
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(response["X-Frame-Options"], "DENY")
+        self.assertEqual(response["Referrer-Policy"], "strict-origin-when-cross-origin")
+        self.assertIn("geolocation=()", response["Permissions-Policy"])
+        self.assertEqual(response["X-Permitted-Cross-Domain-Policies"], "none")
