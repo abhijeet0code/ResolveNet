@@ -76,6 +76,8 @@ const registryLinks = {
 export default function OrganizationVerification() {
   const user = useSelector((state) => state.auth.user);
   const isAdmin = Boolean(user?.can_review_government_requests);
+  const canApply = ["working_professional", "government_official", "private_sector"].includes(user?.profile?.occupation);
+  const canAccess = isAdmin || canApply;
   const [form, setForm] = useState(initialForm);
   const [evidence, setEvidence] = useState({});
   const [registrationDocument, setRegistrationDocument] = useState(null);
@@ -89,6 +91,10 @@ export default function OrganizationVerification() {
   const [busyId, setBusyId] = useState("");
 
   const load = useCallback(async () => {
+    if (!canAccess) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -104,7 +110,7 @@ export default function OrganizationVerification() {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, canAccess]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -154,6 +160,17 @@ export default function OrganizationVerification() {
       setBusyId("");
     }
   };
+
+  if (!canAccess) {
+    return (
+      <main className="min-h-full bg-background px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-3xl rounded-xl border border-border bg-surface p-6">
+          <h1 className="text-lg font-semibold text-text-primary">Organization verification unavailable</h1>
+          <p className="mt-2 text-sm text-text-secondary">This feature is available only to working professionals, government officials and private-sector users.</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-full bg-background px-4 py-6 sm:px-6 lg:px-8">
