@@ -116,6 +116,7 @@ class OrganizationForm(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_organization_forms")
     title = models.CharField(max_length=180)
     description = models.TextField(max_length=2000, blank=True)
+    department_label = models.CharField(max_length=160, blank=True)
     visibility = models.CharField(max_length=10, choices=Visibility.choices, default=Visibility.PRIVATE)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT, db_index=True)
     allow_submissions = models.BooleanField(default=True)
