@@ -56,4 +56,6 @@ class Profile(models.Model):
         return self.username or self.user.username
 
 
-# Profile embeddings are intentionally not generated in save signals. Loading the\n# transformer model synchronously made profile writes take several seconds on\n# small servers. Generate embeddings in a dedicated offline/queued worker only.\n
+# Profile embeddings are intentionally not generated in save signals. Loading the
+# transformer model synchronously made profile writes take several seconds on
+# small servers. Generate embeddings in a dedicated offline/queued worker only.
