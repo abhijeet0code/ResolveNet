@@ -41,7 +41,7 @@ const Profile = () => {
   const user = useSelector((state) => state.auth?.user);
   const profile = user?.profile; // nested profile data from /me/
   const canAccessOrganizationVerification = Boolean(user?.can_review_government_requests)
-    || ["government_official", "working_professional", "private_sector", "self_employed"].includes(profile?.occupation);
+    || ["government_official", "working_professional", "private_sector"].includes(profile?.occupation);
 
   const [activeTab, setActiveTab] = useState("reports");
   const [reports, setReports] = useState([]);
