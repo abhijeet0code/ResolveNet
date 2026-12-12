@@ -368,3 +368,24 @@ class OrganizationFormsPrivacyTests(TestCase):
             "is_required": True,
         }, 0)
         self.assertFalse(payload["is_required"])
+
+
+    def test_public_analytics_suppresses_small_free_text_answer_groups(self):
+        question = OrganizationFormQuestion.objects.create(
+            form=self.form,
+            prompt="Optional contact detail",
+            question_type=OrganizationFormQuestion.Type.SHORT_TEXT,
+            position=1,
+        )
+        for index in range(10):
+            answers = {str(self.question.id): 3}
+            if index < 2:
+                answers[str(question.id)] = "a potentially identifying answer"
+            AnonymousFormResponse.objects.create(form=self.form, answers=answers)
+        request = self.factory.get(f"/api/organizations/forms/{self.form.id}/analytics/")
+        response = OrganizationFormAnalyticsView.as_view()(request, form_id=self.form.id)
+        self.assertEqual(response.status_code, 200)
+        text_result = next(item for item in response.data["questions"] if item["question_id"] == str(question.id))
+        self.assertTrue(text_result["suppressed"])
+        self.assertNotIn("answered_count", text_result)
+        self.assertNotIn("a potentially identifying answer", str(response.data))
