@@ -98,3 +98,78 @@ class OrganizationVerificationRequest(models.Model):
 
     def __str__(self):
         return f"{self.display_name} ({self.status})"
+
+
+class OrganizationForm(models.Model):
+    class Visibility(models.TextChoices):
+        PUBLIC = "public", "Public analytics"
+        PRIVATE = "private", "Organization-only analytics"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+        CLOSED = "closed", "Closed"
+        ARCHIVED = "archived", "Archived"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="forms")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_organization_forms")
+    title = models.CharField(max_length=180)
+    description = models.TextField(max_length=2000, blank=True)
+    visibility = models.CharField(max_length=10, choices=Visibility.choices, default=Visibility.PRIVATE)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    allow_submissions = models.BooleanField(default=True)
+    closes_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["organization", "status"], name="org_form_org_status_idx")]
+
+    def __str__(self):
+        return self.title
+
+
+class OrganizationFormQuestion(models.Model):
+    class Type(models.TextChoices):
+        SHORT_TEXT = "short_text", "Short answer"
+        LONG_TEXT = "long_text", "Paragraph"
+        SINGLE_CHOICE = "single_choice", "Multiple choice"
+        MULTIPLE_CHOICE = "multiple_choice", "Checkboxes"
+        DROPDOWN = "dropdown", "Dropdown"
+        EMAIL = "email", "Email"
+        NUMBER = "number", "Number"
+        RATING = "rating", "Rating"
+        DATE = "date", "Date"
+        DESCRIPTION = "description", "Section / description"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    form = models.ForeignKey(OrganizationForm, on_delete=models.CASCADE, related_name="questions")
+    prompt = models.CharField(max_length=300)
+    help_text = models.CharField(max_length=500, blank=True)
+    question_type = models.CharField(max_length=20, choices=Type.choices)
+    options = models.JSONField(default=list, blank=True)
+    is_required = models.BooleanField(default=False)
+    position = models.PositiveSmallIntegerField(default=0)
+    rating_min = models.PositiveSmallIntegerField(default=1)
+    rating_max = models.PositiveSmallIntegerField(default=5)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["form", "position"], name="unique_org_form_question_position"),
+            models.CheckConstraint(condition=models.Q(rating_min__gte=1, rating_max__lte=10, rating_min__lte=models.F("rating_max")), name="valid_org_form_rating_range"),
+        ]
+
+
+class AnonymousFormResponse(models.Model):
+    """Contains only answers and submission time; no user, email, or IP identity columns."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    form = models.ForeignKey(OrganizationForm, on_delete=models.CASCADE, related_name="responses")
+    answers = models.JSONField()
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-submitted_at"]
+        indexes = [models.Index(fields=["form", "submitted_at"], name="org_form_response_date_idx")]
