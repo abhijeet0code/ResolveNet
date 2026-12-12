@@ -31,7 +31,7 @@ const AppRoute = () => {
 
   useEffect(() => {
     dispatch(loggedUser());
-  }, []);
+  }, [dispatch]);
 
  const router = createBrowserRouter([
   {
