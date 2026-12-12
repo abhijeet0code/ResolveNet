@@ -58,6 +58,21 @@ function Field({ label, children }) {
   return <label className="block"><span className={labelClass}>{label}</span>{children}</label>;
 }
 
+const registryLinks = {
+  college: [
+    ["UGC college directory", "https://www.ugc.gov.in/universitydetails/"],
+    ["AICTE official portal", "https://www.aicte-india.org/"],
+  ],
+  university: [
+    ["UGC university directory", "https://www.ugc.gov.in/universitydetails/"],
+    ["UGC fake / non-compliant HEI list", "https://www.ugc.gov.in/universitydetails/HEIs_Violating_Regulations?tab=fakeuni"],
+  ],
+  industry: [
+    ["MCA company and LLP master data", "https://www.mcacdm.nic.in/company-master-details.php"],
+    ["GST taxpayer search", "https://services.gst.gov.in/services/quicklinks/searchtxp"],
+  ],
+};
+
 export default function OrganizationVerification() {
   const user = useSelector((state) => state.auth.user);
   const isAdmin = Boolean(user?.can_review_government_requests);
@@ -167,6 +182,13 @@ export default function OrganizationVerification() {
                   ].map(([label, value]) => <div key={label}><dt className="text-xs text-text-muted">{label}</dt><dd className="mt-0.5 break-words text-text-primary">{value}</dd></div>)}
                 </dl>
                 <div className="rounded-lg border border-border p-3"><h4 className="text-sm font-medium text-text-primary">Verification evidence</h4><pre className="mt-2 whitespace-pre-wrap break-words text-xs text-text-secondary">{JSON.stringify(item.verification_data, null, 2)}</pre></div>
+                <div className="rounded-lg border border-border bg-background p-3">
+                  <h4 className="text-sm font-medium text-text-primary">Official registry cross-checks</h4>
+                  <p className="mt-1 text-xs leading-5 text-text-secondary">Open the relevant government registry and compare the exact registered name, identifier, status, address and authorization scope. These are manual reference links, not an automated verification result.</p>
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                    {(registryLinks[item.organization_type] || []).map(([label, url]) => <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline underline-offset-4">{label}<ExternalLink size={12}/></a>)}
+                  </div>
+                </div>
                 <div className="flex flex-wrap gap-3 text-sm">
                   {item.documents?.registration_document && <a href={item.documents.registration_document} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary underline underline-offset-4"><FileText size={14}/> Registration / recognition document <ExternalLink size={13}/></a>}
                   {item.documents?.authority_document && <a href={item.documents.authority_document} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary underline underline-offset-4"><FileText size={14}/> Representative authority <ExternalLink size={13}/></a>}
