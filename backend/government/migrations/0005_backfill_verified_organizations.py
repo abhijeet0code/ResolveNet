@@ -10,6 +10,8 @@ def backfill_verified_government_organizations(apps, schema_editor):
     db = schema_editor.connection.alias
 
     for department in Department.objects.using(db).all().iterator():
+        if not DepartmentMembership.objects.using(db).filter(department_id=department.pk, is_active=True).exists():
+            continue
         organization = department.organization_id
         if organization:
             org = Organization.objects.using(db).filter(pk=organization).first()
@@ -31,7 +33,7 @@ def backfill_verified_government_organizations(apps, schema_editor):
             Department.objects.using(db).filter(pk=department.pk).update(organization=org)
         if not org:
             continue
-        for membership in DepartmentMembership.objects.using(db).filter(department_id=department.pk).iterator():
+        for membership in DepartmentMembership.objects.using(db).filter(department_id=department.pk, is_active=True).iterator():
             OrganizationMembership.objects.using(db).get_or_create(
                 organization_id=org.pk,
                 user_id=membership.user_id,
