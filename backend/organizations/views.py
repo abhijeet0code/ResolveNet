@@ -783,8 +783,8 @@ class OrganizationFormDetailView(APIView):
                         form.max_responses = int(raw_limit)
                     except (TypeError, ValueError):
                         raise ValidationError({"max_responses": "Enter a positive whole-number response limit."})
-                    if not 1 <= form.max_responses <= 1000000 or form.max_responses < form.responses.count():
-                        raise ValidationError({"max_responses": "The limit must be between 1 and 1,000,000 and cannot be below the current response count."})
+                    if not 1 <= form.max_responses <= 1000000 or form.max_responses <= form.responses.count():
+                        raise ValidationError({"max_responses": "The limit must be between 1 and 1,000,000 and must exceed the current response count."})
             if "confirmation_message" in request.data:
                 message = str(request.data["confirmation_message"]).strip()
                 if len(message) > 500:
@@ -807,6 +807,10 @@ class OrganizationFormDetailView(APIView):
                 if closes_at and closes_at <= timezone.now():
                     raise ValidationError({"closes_at": "The closing date must be in the future."})
                 form.closes_at = closes_at
+            if form.status == OrganizationForm.Status.PUBLISHED and form.closes_at and form.closes_at <= timezone.now():
+                raise ValidationError({"closes_at": "A published form must have a future closing date or no closing date."})
+            if form.status == OrganizationForm.Status.PUBLISHED and form.max_responses is not None and form.max_responses <= form.responses.count():
+                raise ValidationError({"max_responses": "A published form's response limit must exceed its current response count."})
             form.save()
             _audit(request, "organization.form_updated", form, {"status": form.status, "visibility": form.visibility})
         return Response({"id": str(form.id), "status": form.status, "visibility": form.visibility})
