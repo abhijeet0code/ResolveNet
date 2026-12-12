@@ -7,6 +7,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from .models import Organization, OrganizationMembership, OrganizationVerificationRequest
 from rest_framework.exceptions import ValidationError
+from accounts.models import Profile
 
 from .views import (
     _store_private_file,
@@ -178,6 +179,29 @@ class OrganizationApplicationToVerifiedWorkspaceTests(TestCase):
             email="abhijeetsingh2305k@gmail.com",
             password="not-a-real-password",
         )
+        Profile.objects.create(
+            user=self.applicant,
+            occupation=Profile.Occupation.PRIVATE_SECTOR,
+        )
+
+    def test_ineligible_occupations_cannot_submit_by_calling_the_api_directly(self):
+        for occupation in (
+            Profile.Occupation.STUDENT,
+            Profile.Occupation.CITIZEN,
+            Profile.Occupation.SELF_EMPLOYED,
+            Profile.Occupation.OTHER,
+        ):
+            with self.subTest(occupation=occupation):
+                user = User.objects.create_user(
+                    username=f"{occupation}@example.org",
+                    email=f"{occupation}@example.org",
+                    password="not-a-real-password",
+                )
+                Profile.objects.create(user=user, occupation=occupation)
+                request = self.factory.post("/api/organizations/apply/", {}, format="multipart")
+                force_authenticate(request, user=user)
+                response = OrganizationApplicationSubmitView.as_view()(request)
+                self.assertEqual(response.status_code, 403)
 
     @patch("organizations.views.has_configured_superadmin", return_value=True)
     @patch("organizations.views._store_private_file", side_effect=[
