@@ -371,6 +371,8 @@ class OrganizationFormsPrivacyTests(TestCase):
 
 
     def test_public_analytics_suppresses_small_free_text_answer_groups(self):
+        self.form.visibility = OrganizationForm.Visibility.PUBLIC
+        self.form.save(update_fields=["visibility"])
         question = OrganizationFormQuestion.objects.create(
             form=self.form,
             prompt="Optional contact detail",
