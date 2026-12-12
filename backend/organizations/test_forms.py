@@ -12,6 +12,7 @@ from .views import (
     OrganizationFormAnalyticsView,
     OrganizationFormCollectionView,
     OrganizationFormResponsesView,
+    OrganizationFormDetailView,
 )
 
 
@@ -109,3 +110,84 @@ class OrganizationFormsPrivacyTests(TestCase):
         )
         response = AnonymousOrganizationFormSubmissionView.as_view()(request, form_id=self.form.id)
         self.assertEqual(response.status_code, 404)
+
+    def test_organization_response_view_does_not_expose_submission_timestamp_or_identity(self):
+        AnonymousFormResponse.objects.create(form=self.form, answers={str(self.question.id): 3})
+        request = self.factory.get(f"/api/organizations/forms/{self.form.id}/responses/")
+        force_authenticate(request, user=self.owner)
+        response = OrganizationFormResponsesView.as_view()(request, form_id=self.form.id)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data[0].keys()), {"answers"})
+
+    def test_public_analytics_suppresses_small_answer_groups(self):
+        self.form.visibility = OrganizationForm.Visibility.PUBLIC
+        self.form.save(update_fields=["visibility"])
+        choice = OrganizationFormQuestion.objects.create(
+            form=self.form, prompt="Would you recommend the library?",
+            question_type=OrganizationFormQuestion.Type.SINGLE_CHOICE,
+            options=["Yes", "No"], position=1,
+        )
+        for index in range(10):
+            AnonymousFormResponse.objects.create(
+                form=self.form,
+                answers={
+                    str(self.question.id): 4,
+                    str(choice.id): "Yes" if index < 9 else "No",
+                },
+            )
+        request = self.factory.get(f"/api/organizations/forms/{self.form.id}/analytics/")
+        force_authenticate(request, user=self.other)
+        response = OrganizationFormAnalyticsView.as_view()(request, form_id=self.form.id)
+        self.assertEqual(response.status_code, 200)
+        choice_result = next(item for item in response.data["questions"] if item["question_id"] == str(choice.id))
+        self.assertTrue(choice_result["suppressed"])
+        self.assertNotIn("counts", choice_result)
+
+    def test_public_analytics_never_returns_free_text_answers(self):
+        self.form.visibility = OrganizationForm.Visibility.PUBLIC
+        self.form.save(update_fields=["visibility"])
+        text_question = OrganizationFormQuestion.objects.create(
+            form=self.form, prompt="Describe your experience",
+            question_type=OrganizationFormQuestion.Type.SHORT_TEXT, position=1,
+        )
+        for _ in range(10):
+            AnonymousFormResponse.objects.create(
+                form=self.form,
+                answers={
+                    str(self.question.id): 5,
+                    str(text_question.id): "Highly identifying private text",
+                },
+            )
+        request = self.factory.get(f"/api/organizations/forms/{self.form.id}/analytics/")
+        force_authenticate(request, user=self.other)
+        response = OrganizationFormAnalyticsView.as_view()(request, form_id=self.form.id)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("Highly identifying private text", str(response.data))
+        text_result = next(item for item in response.data["questions"] if item["question_id"] == str(text_question.id))
+        self.assertEqual(text_result["answered_count"], 10)
+
+    def test_other_organization_member_cannot_edit_this_organizations_form(self):
+        other_organization = Organization.objects.create(
+            organization_type=Organization.Type.INDUSTRY,
+            legal_name="Other Company Limited",
+            display_name="Other Company",
+            address="99 Business Road",
+            city="Lucknow",
+            state="Uttar Pradesh",
+            verified_at=timezone.now(),
+            is_verified=True,
+        )
+        OrganizationMembership.objects.create(
+            organization=other_organization, user=self.other,
+            designation="HR Manager",
+        )
+        request = self.factory.patch(
+            f"/api/organizations/forms/{self.form.id}/",
+            {"status": "closed"},
+            format="json",
+        )
+        force_authenticate(request, user=self.other)
+        response = OrganizationFormDetailView.as_view()(request, form_id=self.form.id)
+        self.assertEqual(response.status_code, 403)
+        self.form.refresh_from_db()
+        self.assertEqual(self.form.status, OrganizationForm.Status.PUBLISHED)
