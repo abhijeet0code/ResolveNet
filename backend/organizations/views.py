@@ -161,6 +161,12 @@ class OrganizationApplicationSubmitView(APIView):
     def post(self, request):
         if not request.user.is_active or request.user.is_superuser:
             raise PermissionDenied("This account cannot submit an organization verification request.")
+        profile = getattr(request.user, "profile", None)
+        allowed_occupations = {"working_professional", "government_official", "private_sector"}
+        if profile is None or profile.occupation not in allowed_occupations:
+            raise PermissionDenied(
+                "Organization verification is available only to working professionals, government officials and private-sector users."
+            )
         if not has_configured_superadmin():
             return Response(
                 {"detail": "Organization verification is unavailable because no designated active ResolveNet Super Admin is configured."},
