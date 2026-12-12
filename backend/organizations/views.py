@@ -308,3 +308,362 @@ class VerifiedOrganizationListView(APIView):
             "id", "organization_type", "display_name", "official_website", "city", "state", "country"
         )
         return Response(list(items))
+
+
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from django.core.validators import validate_email as validate_email_value
+from django.db.models import Avg, Count
+from .models import AnonymousFormResponse, OrganizationForm, OrganizationFormQuestion
+
+
+CHOICE_TYPES = {
+    OrganizationFormQuestion.Type.SINGLE_CHOICE,
+    OrganizationFormQuestion.Type.MULTIPLE_CHOICE,
+    OrganizationFormQuestion.Type.DROPDOWN,
+}
+QUESTION_TYPES = {choice for choice, _label in OrganizationFormQuestion.Type.choices}
+MAX_QUESTIONS = 50
+MIN_PUBLIC_ANALYTICS_RESPONSES = 5
+
+
+class AnonymousFormSubmissionThrottle(SimpleRateThrottle):
+    scope = "organization_form_submission"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
+def _organization_membership(user, organization_id):
+    if not user or not user.is_authenticated or not user.is_active:
+        return None
+    return OrganizationMembership.objects.filter(
+        organization_id=organization_id,
+        user=user,
+        is_active=True,
+        organization__is_verified=True,
+        organization__is_active=True,
+    ).select_related("organization").first()
+
+
+def _serialize_question(question):
+    return {
+        "id": str(question.id),
+        "prompt": question.prompt,
+        "help_text": question.help_text,
+        "question_type": question.question_type,
+        "options": question.options,
+        "is_required": question.is_required,
+        "position": question.position,
+        "rating_min": question.rating_min,
+        "rating_max": question.rating_max,
+    }
+
+
+def _validate_question_payload(raw, position):
+    if not isinstance(raw, dict):
+        raise ValidationError({"questions": "Each question must be an object."})
+    prompt = str(raw.get("prompt", "")).strip()
+    question_type = str(raw.get("question_type", "")).strip()
+    help_text = str(raw.get("help_text", "")).strip()
+    if not prompt or len(prompt) > 300:
+        raise ValidationError({"questions": "Question text is required and must be at most 300 characters."})
+    if question_type not in QUESTION_TYPES:
+        raise ValidationError({"questions": f"Unsupported question type: {question_type}."})
+    if len(help_text) > 500:
+        raise ValidationError({"questions": "Question description must be at most 500 characters."})
+    options = raw.get("options", [])
+    if question_type in CHOICE_TYPES:
+        if not isinstance(options, list) or not 2 <= len(options) <= 20:
+            raise ValidationError({"questions": "Choice questions require between 2 and 20 options."})
+        options = [str(value).strip() for value in options]
+        if any(not value or len(value) > 160 for value in options) or len(set(options)) != len(options):
+            raise ValidationError({"questions": "Options must be unique, non-empty and at most 160 characters."})
+    else:
+        options = []
+    rating_min = raw.get("rating_min", 1)
+    rating_max = raw.get("rating_max", 5)
+    if question_type == OrganizationFormQuestion.Type.RATING:
+        if not isinstance(rating_min, int) or not isinstance(rating_max, int) or not 1 <= rating_min < rating_max <= 10:
+            raise ValidationError({"questions": "Rating range must be within 1–10 and minimum must be below maximum."})
+    return {
+        "prompt": prompt,
+        "help_text": help_text,
+        "question_type": question_type,
+        "options": options,
+        "is_required": bool(raw.get("is_required", False)) if question_type != OrganizationFormQuestion.Type.DESCRIPTION else False,
+        "position": position,
+        "rating_min": rating_min,
+        "rating_max": rating_max,
+    }
+
+
+def _replace_questions(form, raw_questions):
+    if not isinstance(raw_questions, list) or not 1 <= len(raw_questions) <= MAX_QUESTIONS:
+        raise ValidationError({"questions": f"Add between 1 and {MAX_QUESTIONS} questions or section descriptions."})
+    validated = [_validate_question_payload(item, index) for index, item in enumerate(raw_questions)]
+    form.questions.all().delete()
+    OrganizationFormQuestion.objects.bulk_create([
+        OrganizationFormQuestion(form=form, **item) for item in validated
+    ])
+
+
+def _validate_answers(form, raw_answers):
+    if not isinstance(raw_answers, dict):
+        raise ValidationError({"answers": "Answers must be submitted as a question-ID object."})
+    questions = list(form.questions.all())
+    known_ids = {str(question.id) for question in questions if question.question_type != OrganizationFormQuestion.Type.DESCRIPTION}
+    if set(raw_answers) - known_ids:
+        raise ValidationError({"answers": "The submission contains unknown question identifiers."})
+    cleaned = {}
+    for question in questions:
+        if question.question_type == OrganizationFormQuestion.Type.DESCRIPTION:
+            continue
+        value = raw_answers.get(str(question.id))
+        if value in (None, "", []):
+            if question.is_required:
+                raise ValidationError({"answers": f'"{question.prompt}" is required.'})
+            continue
+            # Empty optional answers are omitted rather than stored.
+        kind = question.question_type
+        if kind in (OrganizationFormQuestion.Type.SHORT_TEXT, OrganizationFormQuestion.Type.LONG_TEXT):
+            if not isinstance(value, str) or len(value) > (1000 if kind == OrganizationFormQuestion.Type.SHORT_TEXT else 5000):
+                raise ValidationError({"answers": f'"{question.prompt}" contains invalid or oversized text.'})
+            cleaned[str(question.id)] = value.strip()
+        elif kind == OrganizationFormQuestion.Type.EMAIL:
+            if not isinstance(value, str) or len(value) > 254:
+                raise ValidationError({"answers": f'"{question.prompt}" must be a valid email address.'})
+            try:
+                validate_email_value(value)
+            except DjangoValidationError:
+                raise ValidationError({"answers": f'"{question.prompt}" must be a valid email address.'})
+            cleaned[str(question.id)] = value.strip().lower()
+        elif kind in CHOICE_TYPES:
+            if kind == OrganizationFormQuestion.Type.MULTIPLE_CHOICE:
+                if not isinstance(value, list) or not value or len(value) > len(question.options) or any(item not in question.options for item in value):
+                    raise ValidationError({"answers": f'"{question.prompt}" contains an invalid selection.'})
+                cleaned[str(question.id)] = list(dict.fromkeys(value))
+            else:
+                if not isinstance(value, str) or value not in question.options:
+                    raise ValidationError({"answers": f'"{question.prompt}" contains an invalid selection.'})
+                cleaned[str(question.id)] = value
+        elif kind == OrganizationFormQuestion.Type.RATING:
+            if not isinstance(value, int) or isinstance(value, bool) or not question.rating_min <= value <= question.rating_max:
+                raise ValidationError({"answers": f'"{question.prompt}" must be a rating from {question.rating_min} to {question.rating_max}.'})
+            cleaned[str(question.id)] = value
+        elif kind == OrganizationFormQuestion.Type.NUMBER:
+            try:
+                number = Decimal(str(value))
+                if not number.is_finite() or abs(number) > Decimal("1000000000"):
+                    raise InvalidOperation
+            except (InvalidOperation, ValueError):
+                raise ValidationError({"answers": f'"{question.prompt}" must be a valid number.'})
+            cleaned[str(question.id)] = str(number)
+        elif kind == OrganizationFormQuestion.Type.DATE:
+            if not isinstance(value, str):
+                raise ValidationError({"answers": f'"{question.prompt}" must be a valid date.'})
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                raise ValidationError({"answers": f'"{question.prompt}" must be a valid date.'})
+            cleaned[str(question.id)] = value
+    return cleaned
+
+
+class MyOrganizationView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        membership = OrganizationMembership.objects.filter(
+            user=request.user, is_active=True, organization__is_verified=True, organization__is_active=True
+        ).select_related("organization").first()
+        if not membership:
+            return Response({"organization": None})
+        organization = membership.organization
+        return Response({
+            "organization": {
+                "id": str(organization.id), "display_name": organization.display_name,
+                "organization_type": organization.organization_type, "designation": membership.designation,
+                "is_primary_contact": membership.is_primary_contact,
+            }
+        })
+
+
+class OrganizationFormCollectionView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        organization_id = request.query_params.get("organization_id")
+        forms = OrganizationForm.objects.filter(
+            status=OrganizationForm.Status.PUBLISHED,
+            allow_submissions=True,
+            organization__is_verified=True,
+            organization__is_active=True,
+        ).select_related("organization").prefetch_related("questions")
+        if organization_id:
+            forms = forms.filter(organization_id=organization_id)
+        return Response([{
+            "id": str(item.id), "title": item.title, "description": item.description,
+            "visibility": item.visibility, "organization_id": str(item.organization_id),
+            "organization_name": item.organization.display_name,
+            "organization_type": item.organization.organization_type,
+            "questions": [_serialize_question(q) for q in item.questions.all()],
+            "created_at": item.created_at,
+        } for item in forms])
+
+    def post(self, request):
+        organization_id = request.data.get("organization_id")
+        membership = _organization_membership(request.user, organization_id)
+        if not membership:
+            raise PermissionDenied("Only an active representative of a verified organization can create forms.")
+        title = str(request.data.get("title", "")).strip()
+        description = str(request.data.get("description", "")).strip()
+        visibility = request.data.get("visibility", OrganizationForm.Visibility.PRIVATE)
+        if not title or len(title) > 180 or len(description) > 2000:
+            raise ValidationError({"title": "A title is required (maximum 180 characters); description is limited to 2,000 characters."})
+        if visibility not in OrganizationForm.Visibility.values:
+            raise ValidationError({"visibility": "Choose public or private analytics."})
+        with transaction.atomic():
+            form = OrganizationForm.objects.create(
+                organization=membership.organization, created_by=request.user,
+                title=title, description=description, visibility=visibility,
+            )
+            _replace_questions(form, request.data.get("questions"))
+            _audit(request, "organization.form_created", form, {"organization_id": str(membership.organization_id)})
+        return Response({"id": str(form.id), "status": form.status}, status=status.HTTP_201_CREATED)
+
+
+class OrganizationFormDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, form_id):
+        form = get_object_or_404(
+            OrganizationForm.objects.select_related("organization").prefetch_related("questions"),
+            pk=form_id,
+            organization__is_verified=True,
+            organization__is_active=True,
+        )
+        member = _organization_membership(request.user, form.organization_id)
+        if form.status != OrganizationForm.Status.PUBLISHED and not member:
+            raise PermissionDenied("This form is not publicly available.")
+        return Response({
+            "id": str(form.id), "title": form.title, "description": form.description,
+            "visibility": form.visibility, "status": form.status,
+            "organization_id": str(form.organization_id), "organization_name": form.organization.display_name,
+            "questions": [_serialize_question(q) for q in form.questions.all()],
+        })
+
+    def patch(self, request, form_id):
+        with transaction.atomic():
+            form = get_object_or_404(OrganizationForm.objects.select_for_update(), pk=form_id)
+            if not _organization_membership(request.user, form.organization_id):
+                raise PermissionDenied("Only representatives of this organization can manage its forms.")
+            if form.status in (OrganizationForm.Status.ARCHIVED, OrganizationForm.Status.CLOSED):
+                raise ValidationError({"detail": "Closed or archived forms cannot be edited."})
+            for field, limit in (("title", 180), ("description", 2000)):
+                if field in request.data:
+                    value = str(request.data[field]).strip()
+                    if (field == "title" and not value) or len(value) > limit:
+                        raise ValidationError({field: f"Enter a value of at most {limit} characters."})
+                    setattr(form, field, value)
+            if "visibility" in request.data:
+                if request.data["visibility"] not in OrganizationForm.Visibility.values:
+                    raise ValidationError({"visibility": "Choose public or private analytics."})
+                form.visibility = request.data["visibility"]
+            if "status" in request.data:
+                if request.data["status"] not in (OrganizationForm.Status.DRAFT, OrganizationForm.Status.PUBLISHED, OrganizationForm.Status.CLOSED):
+                    raise ValidationError({"status": "Choose draft, published or closed."})
+                form.status = request.data["status"]
+            if "questions" in request.data:
+                _replace_questions(form, request.data["questions"])
+            form.save()
+            _audit(request, "organization.form_updated", form, {"status": form.status, "visibility": form.visibility})
+        return Response({"id": str(form.id), "status": form.status, "visibility": form.visibility})
+
+    def delete(self, request, form_id):
+        form = get_object_or_404(OrganizationForm, pk=form_id)
+        if not _organization_membership(request.user, form.organization_id):
+            raise PermissionDenied("Only representatives of this organization can archive its forms.")
+        form.status = OrganizationForm.Status.ARCHIVED
+        form.allow_submissions = False
+        form.save(update_fields=["status", "allow_submissions", "updated_at"])
+        _audit(request, "organization.form_archived", form)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AnonymousOrganizationFormSubmissionView(APIView):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [AnonymousFormSubmissionThrottle]
+
+    def post(self, request, form_id):
+        form = get_object_or_404(
+            OrganizationForm.objects.prefetch_related("questions"),
+            pk=form_id,
+            status=OrganizationForm.Status.PUBLISHED,
+            allow_submissions=True,
+            organization__is_verified=True,
+            organization__is_active=True,
+        )
+        if form.closes_at and form.closes_at <= timezone.now():
+            raise ValidationError({"detail": "This form is no longer accepting responses."})
+        answers = _validate_answers(form, request.data.get("answers"))
+        # Deliberately do not persist request.user, account ID, email, IP address,
+        # user agent, cookies or a respondent fingerprint in this response record.
+        response = AnonymousFormResponse.objects.create(form=form, answers=answers)
+        return Response({"submitted": True, "response_reference": str(response.id)}, status=status.HTTP_201_CREATED)
+
+
+class OrganizationFormAnalyticsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, form_id):
+        form = get_object_or_404(
+            OrganizationForm.objects.select_related("organization").prefetch_related("questions"),
+            pk=form_id,
+            organization__is_verified=True,
+            organization__is_active=True,
+        )
+        member = _organization_membership(request.user, form.organization_id)
+        if form.status != OrganizationForm.Status.PUBLISHED and not member:
+            raise PermissionDenied("This form is not available.")
+        if form.visibility == OrganizationForm.Visibility.PRIVATE and not member:
+            raise PermissionDenied("Analytics for this form are private to its organization.")
+        total = form.responses.count()
+        if not member and total < MIN_PUBLIC_ANALYTICS_RESPONSES:
+            return Response({"suppressed": True, "minimum_responses": MIN_PUBLIC_ANALYTICS_RESPONSES, "response_count": total, "questions": []})
+        results = []
+        for question in form.questions.all():
+            result = {"question_id": str(question.id), "prompt": question.prompt, "question_type": question.question_type}
+            if question.question_type in CHOICE_TYPES:
+                counts = {option: 0 for option in question.options}
+                for answer in form.responses.values_list("answers", flat=True):
+                    value = answer.get(str(question.id))
+                    if isinstance(value, list):
+                        for selected in value:
+                            if selected in counts:
+                                counts[selected] += 1
+                    elif value in counts:
+                        counts[value] += 1
+                result["counts"] = counts
+            elif question.question_type == OrganizationFormQuestion.Type.RATING:
+                values = [answer.get(str(question.id)) for answer in form.responses.values_list("answers", flat=True)]
+                ratings = [value for value in values if isinstance(value, int)]
+                result["average"] = round(sum(ratings) / len(ratings), 2) if ratings else None
+                result["counts"] = {str(n): ratings.count(n) for n in range(question.rating_min, question.rating_max + 1)}
+            else:
+                result["answered_count"] = sum(1 for answer in form.responses.values_list("answers", flat=True) if str(question.id) in answer)
+                # Free-text values and email answers are never included in public analytics.
+            results.append(result)
+        return Response({"suppressed": False, "response_count": total, "visibility": form.visibility, "questions": results})
+
+
+class OrganizationFormResponsesView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, form_id):
+        form = get_object_or_404(OrganizationForm, pk=form_id)
+        if not _organization_membership(request.user, form.organization_id):
+            raise PermissionDenied("Only representatives of this organization can inspect anonymous responses.")
+        responses = form.responses.all()[:500]
+        return Response([{"submitted_at": item.submitted_at, "answers": item.answers} for item in responses])
