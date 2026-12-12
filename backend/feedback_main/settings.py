@@ -141,6 +141,10 @@ EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=10, cast=int)
 
 JWT_ISSUER = "resolvenet"
 
+# Semantic profile search loads a large ML model; keep it off the synchronous
+# request path on small deployments unless a warmed worker is configured.
+ENABLE_SEMANTIC_SEARCH = config("ENABLE_SEMANTIC_SEARCH", default=False, cast=bool)
+
 # Fail closed: every API view requires a valid Bearer JWT unless it explicitly
 # opts into AllowAny (the registration and login endpoints only).
 REST_FRAMEWORK = {
