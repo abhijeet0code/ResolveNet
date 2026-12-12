@@ -27,6 +27,15 @@ def is_official(user):
 
 def _author_payload(user):
     profile = getattr(user, "profile", None)
+    memberships = [
+        membership for membership in user.government_memberships.all()
+        if membership.is_active and membership.department.is_active
+    ]
+    departments = [
+        {"id": membership.department_id, "name": membership.department.name,
+         "jurisdiction": membership.department.jurisdiction}
+        for membership in memberships
+    ]
 
     if not profile:
         return {
@@ -36,12 +45,8 @@ def _author_payload(user):
             "avatar_url": None,
             "city": "",
             "state": "",
-            "is_government_official": user.government_memberships.filter(is_active=True, department__is_active=True).exists(),
-            "departments": [
-                {"id": membership.department_id, "name": membership.department.name,
-                 "jurisdiction": membership.department.jurisdiction}
-                for membership in user.government_memberships.filter(is_active=True, department__is_active=True).select_related("department")
-            ],
+            "is_government_official": bool(memberships),
+            "departments": departments,
         }
 
     return {
@@ -51,12 +56,8 @@ def _author_payload(user):
         "avatar_url": get_public_image_url(bucket="avatars", path=profile.avatar_path),
         "city": profile.city,
         "state": profile.state,
-        "is_government_official": user.government_memberships.filter(is_active=True, department__is_active=True).exists(),
-        "departments": [
-            {"id": membership.department_id, "name": membership.department.name,
-             "jurisdiction": membership.department.jurisdiction}
-            for membership in user.government_memberships.filter(is_active=True, department__is_active=True).select_related("department")
-        ],
+        "is_government_official": bool(memberships),
+        "departments": departments,
     }
 
 
@@ -258,13 +259,15 @@ class PostSerializer(serializers.ModelSerializer):
         return _author_payload(post.author)
 
     def get_likes_count(self, post):
-        return post.likes.count()
+        return getattr(post, "feed_likes_count", None) if hasattr(post, "feed_likes_count") else post.likes.count()
 
     def get_comments_count(self, post):
-        return post.comments.count()
+        return getattr(post, "feed_comments_count", None) if hasattr(post, "feed_comments_count") else post.comments.count()
 
     def get_suggestions_count(self, post):
-        # sirf top-level suggestions gine jaate hain, replies nahi
+        # Feed queryset annotates these counts to avoid one query per post.
+        if hasattr(post, "feed_suggestions_count"):
+            return post.feed_suggestions_count
         return post.suggestions.filter(parent__isnull=True).count()
 
     def _request_user(self):
@@ -272,10 +275,14 @@ class PostSerializer(serializers.ModelSerializer):
         return request.user if request else None
 
     def get_is_liked(self, post):
+        if hasattr(post, "feed_is_liked"):
+            return bool(post.feed_is_liked)
         user = self._request_user()
         return bool(user and post.likes.filter(user=user).exists())
 
     def get_is_saved(self, post):
+        if hasattr(post, "feed_is_saved"):
+            return bool(post.feed_is_saved)
         user = self._request_user()
         return bool(user and post.saves.filter(user=user).exists())
 
@@ -284,22 +291,26 @@ class PostSerializer(serializers.ModelSerializer):
         viewer = request.user if request else None
         if not viewer or not viewer.is_authenticated:
             return []
-        department_ids = viewer.government_memberships.filter(
-            is_active=True, department__is_active=True
-        ).values_list("department_id", flat=True)
-        assignments = PostDepartmentAssignment.objects.filter(
-            post=post, department_id__in=department_ids, department__is_active=True
-        ).select_related("department")
+        department_ids = {
+            membership.department_id
+            for membership in viewer.government_memberships.all()
+            if membership.is_active and membership.department.is_active
+        }
+        assignments = [
+            item for item in post.department_assignments.all()
+            if item.department_id in department_ids and item.department.is_active
+        ]
         return [{"id": item.department_id, "name": item.department.name,
                  "jurisdiction": item.department.jurisdiction, "status": item.status}
                 for item in assignments]
 
     def get_government_collaborations(self, post):
-        collaborations = GovernmentCollaboration.objects.filter(
-            post=post, suggestion__isnull=True,
-            status__in=["accepted", "planning", "implementation", "completed"],
-            department__is_active=True,
-        ).select_related("department")
+        collaborations = [
+            item for item in post.government_collaborations.all()
+            if item.suggestion_id is None
+            and item.status in ["accepted", "planning", "implementation", "completed"]
+            and item.department.is_active
+        ]
         return [{"id": str(item.id), "department_id": item.department_id,
                  "department_name": item.department.name,
                  "department_jurisdiction": item.department.jurisdiction,
