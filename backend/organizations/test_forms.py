@@ -359,3 +359,12 @@ class OrganizationFormsPrivacyTests(TestCase):
             force_authenticate(request, user=user)
             response = OrganizationFormCollectionView.as_view()(request)
             self.assertEqual(response.status_code, 201, organization_type)
+
+
+    def test_name_questions_are_always_optional_to_preserve_anonymous_defaults(self):
+        payload = _validate_question_payload({
+            "prompt": "Your name",
+            "question_type": "name",
+            "is_required": True,
+        }, 0)
+        self.assertFalse(payload["is_required"])
