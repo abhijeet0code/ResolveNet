@@ -291,11 +291,13 @@ class PostSerializer(serializers.ModelSerializer):
         viewer = request.user if request else None
         if not viewer or not viewer.is_authenticated:
             return []
-        department_ids = {
-            membership.department_id
-            for membership in viewer.government_memberships.all()
-            if membership.is_active and membership.department.is_active
-        }
+        if not hasattr(self, "_viewer_department_ids"):
+            self._viewer_department_ids = {
+                membership.department_id
+                for membership in viewer.government_memberships.all()
+                if membership.is_active and membership.department.is_active
+            }
+        department_ids = self._viewer_department_ids
         assignments = [
             item for item in post.department_assignments.all()
             if item.department_id in department_ids and item.department.is_active
