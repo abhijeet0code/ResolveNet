@@ -40,6 +40,8 @@ const Profile = () => {
   const location = useLocation();
   const user = useSelector((state) => state.auth?.user);
   const profile = user?.profile; // nested profile data from /me/
+  const canAccessOrganizationVerification = Boolean(user?.can_review_government_requests)
+    || ["government_official", "private_sector", "self_employed"].includes(profile?.occupation);
 
   const [activeTab, setActiveTab] = useState("reports");
   const [reports, setReports] = useState([]);
@@ -48,6 +50,15 @@ const Profile = () => {
   const [error, setError] = useState("");
   const [governmentProfile, setGovernmentProfile] = useState(null);
   const [organization, setOrganization] = useState(null);
+
+  // Clear one-time success notices so profile updates do not leave a permanent banner.
+  useEffect(() => {
+    if (!location.state?.notice) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      navigate(location.pathname, { replace: true, state: null });
+    }, 5000);
+    return () => window.clearTimeout(timeoutId);
+  }, [location.key, location.pathname, location.state, navigate]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -186,7 +197,7 @@ const Profile = () => {
               </div>
 
               <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <button onClick={() => navigate("/dashboard/organization-verification")} className="rounded-md border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-secondary">Organization verification</button>
+                {canAccessOrganizationVerification && <button onClick={() => navigate("/dashboard/organization-verification")} className="rounded-md border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-secondary">Organization verification</button>}
                 {organization && <button onClick={() => navigate("/dashboard/organization-forms")} className="rounded-md border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-secondary">Organization forms</button>}
                 <button onClick={() => navigate("/dashboard/edit-profile")} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-light">
                   Edit Profile
