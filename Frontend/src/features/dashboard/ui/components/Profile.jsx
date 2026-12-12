@@ -47,6 +47,7 @@ const Profile = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [governmentProfile, setGovernmentProfile] = useState(null);
+  const [organization, setOrganization] = useState(null);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -54,6 +55,15 @@ const Profile = () => {
     axiosInstance.get(`/api/auth/profiles/${user.id}/`)
       .then((response) => { if (active) setGovernmentProfile(response.data); })
       .catch(() => { if (active) setGovernmentProfile(null); });
+    return () => { active = false; };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let active = true;
+    axiosInstance.get("/api/organizations/mine/")
+      .then((response) => { if (active) setOrganization(response.data.organization); })
+      .catch(() => { if (active) setOrganization(null); });
     return () => { active = false; };
   }, [user?.id]);
 
@@ -151,6 +161,14 @@ const Profile = () => {
                   {profile?.full_name || "Your Name"}
                 </h1>
                 <p className="mt-1 break-all text-sm text-text-secondary">@{profile?.username || "username"}</p>
+                {organization && (
+                  <div className="mt-3">
+                    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Verified {organization.organization_type.replaceAll("_", " ")}
+                    </span>
+                    <p className="mt-1 break-words text-xs text-text-secondary">{organization.display_name} · {organization.designation}</p>
+                  </div>
+                )}
                 {isVerifiedGovernmentOfficial ? (
                   <div className="mt-3 space-y-1.5">
                     <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success">
@@ -168,6 +186,8 @@ const Profile = () => {
               </div>
 
               <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <button onClick={() => navigate("/dashboard/organization-verification")} className="rounded-md border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-secondary">Organization verification</button>
+                {organization && <button onClick={() => navigate("/dashboard/organization-forms")} className="rounded-md border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-secondary">Organization forms</button>}
                 <button onClick={() => navigate("/dashboard/edit-profile")} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-light">
                   Edit Profile
                 </button>

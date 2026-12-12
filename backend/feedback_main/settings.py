@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'posts',
     'search',
     'government',
+    'organizations',
 ]
 
 
@@ -153,6 +154,9 @@ REST_FRAMEWORK = {
         "anon": "30/hour",
         "government_application": "3/day",
         "government_application_ip": "10/day",
+        "organization_application": "2/day",
+        "organization_application_ip": "8/day",
+        "organization_form_submission": "5/hour",
     },
 }
 

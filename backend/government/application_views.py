@@ -21,6 +21,7 @@ from .permissions import has_configured_superadmin
 from accounts.models import Profile
 from feedback_main.supabase_storage import supabase
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest, GovernmentAuditLog
+from organizations.models import Organization, OrganizationMembership
 from .permissions import IsResolveNetSuperAdmin
 from .serializers import DepartmentSerializer
 
@@ -306,10 +307,43 @@ class AdminVerificationDecisionView(APIView):
                 profile, _ = Profile.objects.get_or_create(user=application.user)
                 profile.role = Profile.Role.OFFICIAL
                 profile.save(update_fields=["role", "updated_at"])
+                department = Department.objects.select_for_update().get(pk=department.pk)
+                organization = department.organization
+                if organization is None:
+                    organization = Organization.objects.create(
+                        organization_type=Organization.Type.GOVERNMENT,
+                        legal_name=department.name,
+                        display_name=department.name,
+                        official_website=department.official_website,
+                        address=application.office_address,
+                        city=department.city or application.district,
+                        state=department.state or application.state,
+                        country="India",
+                        verification_reference=application.department_name or department.slug,
+                        is_verified=True,
+                        is_active=True,
+                        verified_at=timezone.now(),
+                    )
+                    department.organization = organization
+                    department.save(update_fields=["organization"])
+                else:
+                    organization.is_verified = True
+                    organization.is_active = True
+                    organization.verified_at = timezone.now()
+                    organization.save(update_fields=["is_verified", "is_active", "verified_at"])
                 DepartmentMembership.objects.update_or_create(
                     user=application.user,
                     department=department,
                     defaults={"designation": application.designation, "is_active": True},
+                )
+                OrganizationMembership.objects.update_or_create(
+                    organization=organization,
+                    user=application.user,
+                    defaults={
+                        "designation": application.designation,
+                        "is_active": True,
+                        "is_primary_contact": False,
+                    },
                 )
                 application.status = GovernmentVerificationRequest.Status.APPROVED
             else:
