@@ -391,3 +391,16 @@ class OrganizationFormsPrivacyTests(TestCase):
         self.assertTrue(text_result["suppressed"])
         self.assertNotIn("answered_count", text_result)
         self.assertNotIn("a potentially identifying answer", str(response.data))
+
+
+    def test_form_department_scope_is_bounded(self):
+        request = self.factory.post("/api/organizations/forms/", {
+            "organization_id": str(self.organization.id),
+            "title": "Department feedback",
+            "department_label": "x" * 161,
+            "questions": [{"prompt": "Feedback", "question_type": "long_text"}],
+        }, format="json")
+        force_authenticate(request, user=self.owner)
+        response = OrganizationFormCollectionView.as_view()(request)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("department_label", response.data)
