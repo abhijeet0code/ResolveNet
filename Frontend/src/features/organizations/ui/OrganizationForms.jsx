@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, Eye, FilePlus2, FileText, LockKeyhole, RefreshCw, Send, Settings2 } from "lucide-react";
+import { BarChart3, FilePlus2, FileText, LockKeyhole, RefreshCw, Send } from "lucide-react";
 import axiosInstance from "../../../config/axiosInstance";
 
 const questionTypes = [
@@ -20,6 +20,7 @@ function getError(error) {
 export default function OrganizationForms() {
   const [organization, setOrganization] = useState(null);
   const [forms, setForms] = useState([]);
+  const [availableForms, setAvailableForms] = useState([]);
   const [activeForm, setActiveForm] = useState(null);
   const [analytics, setAnalytics] = useState(null);
   const [responses, setResponses] = useState([]);
@@ -40,8 +41,12 @@ export default function OrganizationForms() {
       const mine = await axiosInstance.get("/api/organizations/mine/");
       const org = mine.data.organization;
       setOrganization(org);
-      const list = await axiosInstance.get("/api/organizations/forms/", org ? { params: { organization_id: org.id } } : {});
+      const [list, available] = await Promise.all([
+        org ? axiosInstance.get("/api/organizations/forms/", { params: { organization_id: org.id } }) : axiosInstance.get("/api/organizations/forms/"),
+        axiosInstance.get("/api/organizations/forms/"),
+      ]);
       setForms(list.data);
+      setAvailableForms(available.data);
     } catch (requestError) { setError(getError(requestError)); }
     finally { setLoading(false); }
   }, []);
@@ -136,7 +141,7 @@ export default function OrganizationForms() {
 
           {tab === "available" && (
             <section className="space-y-3">
-              {forms.filter((form) => form.status === "published").length === 0 ? <div className="rounded-xl border border-border bg-surface p-6 text-sm text-text-secondary">No published forms are available at the moment.</div> : forms.filter((form) => form.status === "published").map((form) => <article key={form.id} className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs text-text-muted">{form.organization_name} · {form.organization_type}</p><h2 className="mt-1 font-semibold text-text-primary">{form.title}</h2><p className="mt-1 text-sm text-text-secondary">{form.description}</p><p className="mt-2 text-xs text-text-muted">{form.questions.length} items · Anonymous submission</p></div><button type="button" onClick={() => openForm(form)} className="shrink-0 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white">Open form</button></article>)}
+              {availableForms.length === 0 ? <div className="rounded-xl border border-border bg-surface p-6 text-sm text-text-secondary">No published forms are available at the moment.</div> : availableForms.map((form) => <article key={form.id} className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs text-text-muted">{form.organization_name} · {form.organization_type}</p><h2 className="mt-1 font-semibold text-text-primary">{form.title}</h2><p className="mt-1 text-sm text-text-secondary">{form.description}</p><p className="mt-2 text-xs text-text-muted">{form.questions.length} items · Anonymous submission</p></div><button type="button" onClick={() => openForm(form)} className="shrink-0 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white">Open form</button></article>)}
             </section>
           )}
 
@@ -175,6 +180,7 @@ export default function OrganizationForms() {
                 {question.question_type === "description" ? null :
                 ["short_text", "email", "number", "date"].includes(question.question_type) ? <input required={question.is_required} type={question.question_type === "short_text" ? "text" : question.question_type} maxLength={question.question_type === "short_text" ? 1000 : undefined} value={answers[question.id] || ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} className={inputClass}/> :
                 question.question_type === "long_text" ? <textarea required={question.is_required} maxLength={5000} rows={4} value={answers[question.id] || ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} className={inputClass}/> :
+                question.question_type === "dropdown" ? <select required={question.is_required} value={answers[question.id] || ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} className={inputClass}><option value="">Select an option</option>{question.options.map((option) => <option key={option} value={option}>{option}</option>)}</select> :
                 question.question_type === "rating" ? <div className="flex flex-wrap gap-2">{Array.from({ length: question.rating_max - question.rating_min + 1 }, (_, i) => question.rating_min + i).map((value) => <button key={value} type="button" onClick={() => setAnswers((current) => ({ ...current, [question.id]: value }))} className={`h-9 w-9 rounded-md border text-sm ${answers[question.id] === value ? "border-primary bg-primary text-white" : "border-border text-text-secondary"}`}>{value}</button>)}</div> :
                 <div className="space-y-2">{question.options.map((option) => <label key={option} className="flex items-center gap-2 text-sm text-text-secondary"><input required={question.is_required && question.question_type !== "multiple_choice" && !answers[question.id]} type={question.question_type === "multiple_choice" ? "checkbox" : "radio"} name={question.id} checked={question.question_type === "multiple_choice" ? (answers[question.id] || []).includes(option) : answers[question.id] === option} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: question.question_type === "multiple_choice" ? event.target.checked ? [...(current[question.id] || []), option] : (current[question.id] || []).filter((item) => item !== option) : option }))}/>{option}</label>)}</div>}
               </section>)}
