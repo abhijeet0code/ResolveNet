@@ -1,30 +1,31 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, lazy, Suspense } from "react";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import Mainlayout from "../layout/Mainlayout";
-import Home from "../../pages/Home";
-import About from "../../pages/About";
-import AlexaPlusDemo from "../../pages/AlexaPlusDemo";
+const Home = lazy(() => import("../../pages/Home"));
+const About = lazy(() => import("../../pages/About"));
+const AlexaPlusDemo = lazy(() => import("../../pages/AlexaPlusDemo"));
 import AuthLayout from "../layout/AuthLayout";
-import Register from "../../features/auth/ui/Register";
-import Login from "../../features/auth/ui/Login";
-import AuthCallback from "../../features/auth/ui/AuthCallback";
+const Register = lazy(() => import("../../features/auth/ui/Register"));
+const Login = lazy(() => import("../../features/auth/ui/Login"));
+const AuthCallback = lazy(() => import("../../features/auth/ui/AuthCallback"));
 import { useDispatch } from "react-redux";
 import { loggedUser } from "../../features/auth/state/authAction";
 import PublicLayout from "../layout/PublicLayout";
+import LoadingPage from "../../components/LoadingPage";
 import ProtectedLayout from "../protected/ProtectedLayout";
 import DashboardLayout from "../layout/DashboardLayout";
-import Profile from "../../features/dashboard/ui/components/Profile";
-import ProfileSetup from "../../components/ProfileSetup/ProfileSetup";
-import EditProfile from "../../components/ProfileSetup/EditProfile";
-import DashHome from "../../features/dashboard/ui/pages/DashHome";
-import Feed from "../../features/posts/ui/page/Feed";
-import CreatePost from "../../features/posts/ui/components/CreatePost";
-import SearchPage from "../../features/posts/ui/page/SearchPage";
-import PostDetail from "../../features/posts/ui/page/PostDetail";
-import GovernmentConsole from "../../features/government/ui/GovernmentConsole";
-import OrganizationVerification from "../../features/organizations/ui/OrganizationVerification";
-import OrganizationForms from "../../features/organizations/ui/OrganizationForms";
-import PublicProfile from "../../features/dashboard/ui/pages/PublicProfile";
+const Profile = lazy(() => import("../../features/dashboard/ui/components/Profile"));
+const ProfileSetup = lazy(() => import("../../components/ProfileSetup/ProfileSetup"));
+const EditProfile = lazy(() => import("../../components/ProfileSetup/EditProfile"));
+const DashHome = lazy(() => import("../../features/dashboard/ui/pages/DashHome"));
+const Feed = lazy(() => import("../../features/posts/ui/page/Feed"));
+const CreatePost = lazy(() => import("../../features/posts/ui/components/CreatePost"));
+const SearchPage = lazy(() => import("../../features/posts/ui/page/SearchPage"));
+const PostDetail = lazy(() => import("../../features/posts/ui/page/PostDetail"));
+const GovernmentConsole = lazy(() => import("../../features/government/ui/GovernmentConsole"));
+const OrganizationVerification = lazy(() => import("../../features/organizations/ui/OrganizationVerification"));
+const OrganizationForms = lazy(() => import("../../features/organizations/ui/OrganizationForms"));
+const PublicProfile = lazy(() => import("../../features/dashboard/ui/pages/PublicProfile"));
 
 const AppRoute = () => {
   const dispatch = useDispatch();
@@ -33,7 +34,7 @@ const AppRoute = () => {
     dispatch(loggedUser());
   }, [dispatch]);
 
- const router = createBrowserRouter([
+ const router = useMemo(() => createBrowserRouter([
   {
     path: "/auth/callback",
     element: <AuthCallback />,
@@ -141,9 +142,9 @@ const AppRoute = () => {
       },
     ],
   },
-]);
+ ]), []);
 
-  return <RouterProvider router={router} />;
+  return <Suspense fallback={<LoadingPage />}><RouterProvider router={router} /></Suspense>;
   
 };
 
