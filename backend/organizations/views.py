@@ -807,9 +807,6 @@ class AnonymousOrganizationFormSubmissionView(APIView):
             if form.closes_at and form.closes_at <= timezone.now():
                 raise ValidationError({"detail": "This form is no longer accepting responses."})
             if form.max_responses is not None and form.responses.count() >= form.max_responses:
-                form.allow_submissions = False
-                form.status = OrganizationForm.Status.CLOSED
-                form.save(update_fields=["allow_submissions", "status", "updated_at"])
                 raise ValidationError({"detail": "This form has reached its response limit and is closed."})
             answers = _validate_answers(form, request.data.get("answers"))
             # Anonymous response rows deliberately contain no user/account ID,
@@ -848,6 +845,8 @@ class OrganizationFormAnalyticsView(APIView):
             return Response({"suppressed": True, "minimum_responses": 10, "response_count": total, "questions": []})
         results = []
         for question in form.questions.all():
+            if question.question_type in (OrganizationFormQuestion.Type.DESCRIPTION, OrganizationFormQuestion.Type.BULLET_LIST):
+                continue
             result = {"question_id": str(question.id), "prompt": question.prompt, "question_type": question.question_type}
             if question.question_type in CHOICE_TYPES:
                 counts = {option: 0 for option in question.options}
