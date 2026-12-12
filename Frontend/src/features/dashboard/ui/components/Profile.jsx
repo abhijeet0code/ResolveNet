@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   Building2,
   Handshake,
-  Building2,
 } from "lucide-react";
 import axiosInstance from "../../../../config/axiosInstance";
 import GovernmentPostGrid from "./GovernmentPostGrid";
