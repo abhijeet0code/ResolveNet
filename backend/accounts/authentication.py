@@ -29,8 +29,25 @@ def _jwks_client(jwks_url):
 
 def _decode_supabase_access_token(token):
     issuer = f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1"
-    jwks_url = f"{issuer}/.well-known/jwks.json"
     try:
+        header = jwt.get_unverified_header(token)
+        algorithm = header.get("alg")
+        if algorithm == "HS256":
+            if not settings.SUPABASE_JWT_SECRET:
+                raise AuthenticationFailed(
+                    "Configure the server-only SUPABASE_JWT_SECRET for legacy HS256 projects."
+                )
+            return jwt.decode(
+                token,
+                settings.SUPABASE_JWT_SECRET,
+                algorithms=["HS256"],
+                issuer=issuer,
+                audience="authenticated",
+                options={"require": ["exp", "iat", "sub", "iss", "aud"]},
+            )
+        if algorithm not in SUPABASE_JWT_ALGORITHMS:
+            raise AuthenticationFailed("Unsupported Supabase JWT signing algorithm.")
+        jwks_url = f"{issuer}/.well-known/jwks.json"
         signing_key = _jwks_client(jwks_url).get_signing_key_from_jwt(token)
         return jwt.decode(
             token,
@@ -40,6 +57,8 @@ def _decode_supabase_access_token(token):
             audience="authenticated",
             options={"require": ["exp", "iat", "sub", "iss", "aud"]},
         )
+    except AuthenticationFailed:
+        raise
     except (jwt.InvalidTokenError, jwt.PyJWKClientError, requests.RequestException, ValueError):
         raise AuthenticationFailed("Invalid or expired Supabase access token.")
 
