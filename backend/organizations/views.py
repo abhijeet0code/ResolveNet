@@ -490,7 +490,7 @@ class MyOrganizationView(APIView):
 
 
 class OrganizationFormCollectionView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
     def get(self, request):
         organization_id = request.query_params.get("organization_id")
@@ -519,6 +519,8 @@ class OrganizationFormCollectionView(APIView):
         } for item in forms])
 
     def post(self, request):
+        if not request.user.is_authenticated:
+            raise PermissionDenied("Sign in with the organization representative account to create a form.")
         organization_id = request.data.get("organization_id")
         membership = _organization_membership(request.user, organization_id)
         if not membership:
@@ -541,7 +543,7 @@ class OrganizationFormCollectionView(APIView):
 
 
 class OrganizationFormDetailView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
     def get(self, request, form_id):
         form = get_object_or_404(
@@ -617,12 +619,12 @@ class AnonymousOrganizationFormSubmissionView(APIView):
         answers = _validate_answers(form, request.data.get("answers"))
         # Deliberately do not persist request.user, account ID, email, IP address,
         # user agent, cookies or a respondent fingerprint in this response record.
-        response = AnonymousFormResponse.objects.create(form=form, answers=answers)
-        return Response({"submitted": True, "response_reference": str(response.id)}, status=status.HTTP_201_CREATED)
+        AnonymousFormResponse.objects.create(form=form, answers=answers)
+        return Response({"submitted": True}, status=status.HTTP_201_CREATED)
 
 
 class OrganizationFormAnalyticsView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
     def get(self, request, form_id):
         form = get_object_or_404(
