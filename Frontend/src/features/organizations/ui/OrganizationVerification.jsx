@@ -76,6 +76,8 @@ const registryLinks = {
 export default function OrganizationVerification() {
   const user = useSelector((state) => state.auth.user);
   const isAdmin = Boolean(user?.can_review_government_requests);
+  const canApply = ["government_official", "private_sector", "self_employed"].includes(user?.profile?.occupation);
+  const hasAccess = isAdmin || canApply;
   const [form, setForm] = useState(initialForm);
   const [evidence, setEvidence] = useState({});
   const [registrationDocument, setRegistrationDocument] = useState(null);
@@ -91,6 +93,10 @@ export default function OrganizationVerification() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    if (!hasAccess) {
+      setLoading(false);
+      return;
+    }
     try {
       if (isAdmin) {
         const response = await axiosInstance.get("/api/organizations/admin/verification-requests/?status=pending");
@@ -104,7 +110,7 @@ export default function OrganizationVerification() {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [hasAccess, isAdmin]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -154,6 +160,17 @@ export default function OrganizationVerification() {
       setBusyId("");
     }
   };
+
+  if (!hasAccess) {
+    return (
+      <main className="min-h-full bg-background px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-3xl rounded-xl border border-border bg-surface p-6">
+          <h1 className="text-lg font-semibold text-text-primary">Organization verification unavailable</h1>
+          <p className="mt-2 text-sm text-text-secondary">This feature is available to government officials, private-sector employees and self-employed working professionals. Your account type does not currently have access.</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-full bg-background px-4 py-6 sm:px-6 lg:px-8">
