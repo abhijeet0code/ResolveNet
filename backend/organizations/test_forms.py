@@ -1,6 +1,7 @@
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from .models import (
@@ -209,20 +210,20 @@ class OrganizationFormsPrivacyTests(TestCase):
             prompt="Is this about the library?",
             question_type=OrganizationFormQuestion.Type.SINGLE_CHOICE,
             options=["Yes", "No"],
-            position=0,
+            position=1,
         )
         child = OrganizationFormQuestion.objects.create(
             form=self.form,
             prompt="Describe the library issue",
             question_type=OrganizationFormQuestion.Type.SHORT_TEXT,
             is_required=True,
-            position=1,
-            show_if={"question_position": 0, "operator": "equals", "value": "Yes"},
+            position=2,
+            show_if={"question_position": 1, "operator": "equals", "value": "Yes"},
         )
-        answers = _validate_answers(self.form, {str(parent.id): "No"})
-        self.assertEqual(answers, {str(parent.id): "No"})
-        with self.assertRaises(Exception):
-            _validate_answers(self.form, {str(parent.id): "No", str(child.id): "Should not be accepted"})
+        answers = _validate_answers(self.form, {str(self.question.id): 3, str(parent.id): "No"})
+        self.assertEqual(answers[str(parent.id)], "No")
+        with self.assertRaises(ValidationError):
+            _validate_answers(self.form, {str(self.question.id): 3, str(parent.id): "No", str(child.id): "Should not be accepted"})
 
     def test_server_enforces_configured_text_length(self):
         question = OrganizationFormQuestion.objects.create(
@@ -232,7 +233,7 @@ class OrganizationFormsPrivacyTests(TestCase):
             position=1,
             validation={"min_length": 5, "max_length": 8},
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             _validate_answers(self.form, {str(self.question.id): 3, str(question.id): "bad"})
         result = _validate_answers(self.form, {str(self.question.id): 3, str(question.id): "valid"})
         self.assertEqual(result[str(question.id)], "valid")
@@ -245,7 +246,7 @@ class OrganizationFormsPrivacyTests(TestCase):
             options=["Keep reports factual", "Do not include personal identifiers"],
             position=1,
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             _validate_answers(self.form, {str(self.question.id): 3, str(item.id): "forged answer"})
 
     def test_response_limit_closes_form_and_returns_custom_confirmation(self):
