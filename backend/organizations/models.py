@@ -24,7 +24,7 @@ class Organization(models.Model):
     state = models.CharField(max_length=100)
     country = models.CharField(max_length=100, default="India")
     verification_reference = models.CharField(max_length=160, blank=True)
-    is_verified = models.BooleanField(default=True)
+    is_verified = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     verified_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -32,6 +32,7 @@ class Organization(models.Model):
     class Meta:
         ordering = ["display_name"]
         indexes = [models.Index(fields=["organization_type", "is_verified", "is_active"], name="org_type_verified_active_idx")]
+        constraints = [models.UniqueConstraint(fields=["organization_type", "registration_number"], condition=~Q(registration_number=""), name="unique_org_registration_per_type")]
 
     def __str__(self):
         return self.display_name
