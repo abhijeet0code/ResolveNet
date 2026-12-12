@@ -53,6 +53,10 @@ const AppRoute = () => {
             path: "about",
             element: <About />,
           },
+          {
+            path: "forms",
+            element: <OrganizationForms />,
+          },
         ],
       },
       {
