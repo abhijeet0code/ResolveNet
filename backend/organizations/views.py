@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 from feedback_main.supabase_storage import supabase
 from government.permissions import IsResolveNetSuperAdmin, has_configured_superadmin
 from government.models import GovernmentAuditLog
+from accounts.models import Profile
 from .models import Organization, OrganizationMembership, OrganizationVerificationRequest
 
 
@@ -161,6 +162,17 @@ class OrganizationApplicationSubmitView(APIView):
     def post(self, request):
         if not request.user.is_active or request.user.is_superuser:
             raise PermissionDenied("This account cannot submit an organization verification request.")
+        profile = Profile.objects.filter(user=request.user).only("occupation").first()
+        eligible_occupations = {
+            Profile.Occupation.GOVERNMENT_OFFICIAL,
+            Profile.Occupation.WORKING_PROFESSIONAL,
+            Profile.Occupation.PRIVATE_SECTOR,
+        }
+        if not profile or profile.occupation not in eligible_occupations:
+            raise PermissionDenied(
+                "Organization verification is available only to working professionals, "
+                "government officials and private-sector employees."
+            )
         if not has_configured_superadmin():
             return Response(
                 {"detail": "Organization verification is unavailable because no designated active ResolveNet Super Admin is configured."},

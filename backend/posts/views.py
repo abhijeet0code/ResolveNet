@@ -50,6 +50,17 @@ class PostPagination(PageNumberPagination):
     max_page_size = 50
 
 
+def get_visible_post(post_id, user):
+    """Return a non-removed post; drafts are visible only to their author."""
+    post = get_object_or_404(
+        Post.objects.exclude(status=Post.Status.REMOVED),
+        id=post_id,
+    )
+    if post.status == Post.Status.DRAFT and post.author_id != user.pk:
+        raise PermissionDenied("This draft is private to its author.")
+    return post
+
+
 class PostListView(generics.ListAPIView):
     """Public feed — every published post, newest first."""
 
@@ -125,6 +136,11 @@ class SavedPostsListView(generics.ListAPIView):
     def get_queryset(self):
         return (
             Post.objects.filter(saves__user=self.request.user)
+            .filter(
+                Q(status__in=(Post.Status.PUBLISHED, Post.Status.RESOLVED))
+                | Q(author=self.request.user)
+            )
+            .exclude(status=Post.Status.REMOVED)
             .select_related("author__profile")
             .prefetch_related("media")
         )
@@ -263,7 +279,7 @@ class PostLikeToggleView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, post_id):
-        post = get_object_or_404(Post, id=post_id)
+        post = get_visible_post(post_id, request.user)
         like = Like.objects.filter(post=post, user=request.user).first()
 
         if like:
@@ -284,7 +300,7 @@ class PostSaveToggleView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, post_id):
-        post = get_object_or_404(Post, id=post_id)
+        post = get_visible_post(post_id, request.user)
         saved = SavedPost.objects.filter(post=post, user=request.user).first()
 
         if saved:
@@ -303,12 +319,13 @@ class CommentListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        get_visible_post(self.kwargs["post_id"], self.request.user)
         return Comment.objects.filter(
             post_id=self.kwargs["post_id"]
         ).select_related("author__profile")
 
     def perform_create(self, serializer):
-        post = get_object_or_404(Post, id=self.kwargs["post_id"])
+        post = get_visible_post(self.kwargs["post_id"], self.request.user)
         text = self.request.data.get("text", "").strip()
         if not text:
             raise ValidationError({"text": "Comment can't be empty."})
@@ -346,6 +363,7 @@ class SuggestionListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        get_visible_post(self.kwargs["post_id"], self.request.user)
         qs = Suggestion.objects.filter(
             post_id=self.kwargs["post_id"], parent__isnull=True
         )
@@ -361,7 +379,7 @@ class SuggestionListCreateView(generics.ListCreateAPIView):
         )
 
     def perform_create(self, serializer):
-        post = get_object_or_404(Post, id=self.kwargs["post_id"])
+        post = get_visible_post(self.kwargs["post_id"], self.request.user)
 
         # naya form "description" bhejta hai, purana modal sirf "text"
         description = (
@@ -396,11 +414,14 @@ class SuggestionReplyListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        target = get_object_or_404(Suggestion, id=self.kwargs["suggestion_id"])
+        get_visible_post(target.post_id, self.request.user)
         qs = Suggestion.objects.filter(parent_id=self.kwargs["suggestion_id"])
         return annotate_suggestions(qs, self.request.user).order_by("created_at")
 
     def perform_create(self, serializer):
         target = get_object_or_404(Suggestion, id=self.kwargs["suggestion_id"])
+        get_visible_post(target.post_id, self.request.user)
         # reply ka reply bhi original suggestion ke neeche hi jaayega (1 level deep)
         root = target.parent or target
         text = self.request.data.get("text", "").strip()
@@ -443,6 +464,7 @@ class SuggestionVoteView(APIView):
 
     def post(self, request, suggestion_id):
         suggestion = get_object_or_404(Suggestion, id=suggestion_id)
+        get_visible_post(suggestion.post_id, request.user)
 
         try:
             value = int(request.data.get("value"))
@@ -468,6 +490,7 @@ class SuggestionUpvoteToggleView(APIView):
 
     def post(self, request, suggestion_id):
         suggestion = get_object_or_404(Suggestion, id=suggestion_id)
+        get_visible_post(suggestion.post_id, request.user)
 
         my_vote = apply_vote(suggestion, request.user, 1)
         upvotes, downvotes = vote_counts(suggestion)
@@ -492,6 +515,7 @@ class SuggestionDetailView(generics.DestroyAPIView):
     lookup_url_kwarg = "suggestion_id"
 
     def perform_destroy(self, instance):
+        get_visible_post(instance.post_id, self.request.user)
         if instance.author_id != self.request.user.id:
             raise PermissionDenied("You can only delete your own suggestion.")
         instance.delete()
@@ -505,6 +529,7 @@ class SuggestionReportView(APIView):
 
     def post(self, request, suggestion_id):
         suggestion = get_object_or_404(Suggestion, id=suggestion_id)
+        get_visible_post(suggestion.post_id, request.user)
 
         if suggestion.author_id == request.user.id:
             raise ValidationError({"error": "You can't report your own suggestion."})
@@ -523,6 +548,7 @@ class SuggestionManageView(APIView):
 
     def patch(self, request, suggestion_id):
         suggestion = get_object_or_404(Suggestion, id=suggestion_id)
+        get_visible_post(suggestion.post_id, request.user)
         # Require an active membership in a department assigned to this complaint.
         has_department_access = request.user.government_memberships.filter(
             is_active=True,
@@ -582,8 +608,13 @@ class PostDetailView(generics.RetrieveAPIView):
     lookup_url_kwarg = "post_id"
 
     def get_queryset(self):
+        # Drafts are private to their author even when someone guesses the UUID.
         return (
-            Post.objects.exclude(status=Post.Status.REMOVED)
+            Post.objects.filter(
+                Q(status__in=(Post.Status.PUBLISHED, Post.Status.RESOLVED))
+                | Q(author=self.request.user)
+            )
+            .exclude(status=Post.Status.REMOVED)
             .select_related("author__profile")
             .prefetch_related("media")
         )
