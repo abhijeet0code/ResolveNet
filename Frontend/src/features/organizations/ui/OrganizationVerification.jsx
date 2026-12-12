@@ -4,17 +4,12 @@ import { Building2, CheckCircle2, Clock3, ExternalLink, FileText, RefreshCw, Shi
 import axiosInstance from "../../../config/axiosInstance";
 
 const types = [
-  { value: "government", label: "Government department" },
   { value: "college", label: "College" },
   { value: "university", label: "University" },
   { value: "industry", label: "Industry" },
 ];
 
 const evidenceFields = {
-  government: [
-    { key: "government_order_number", label: "Government order / department reference", placeholder: "Official order or department reference" },
-    { key: "department_parent", label: "Parent ministry / government", placeholder: "State Government / Ministry / Local Authority" },
-  ],
   college: [
     { key: "affiliating_university", label: "Affiliating university", placeholder: "Name of affiliating university" },
     { key: "affiliation_number", label: "Affiliation number", placeholder: "Current affiliation reference" },
