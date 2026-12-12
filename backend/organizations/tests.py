@@ -12,6 +12,7 @@ from .views import (
     _store_private_file,
     AdminOrganizationVerificationDecisionView,
     OrganizationApplicationSubmitView,
+    OrganizationFormCollectionView,
     _validate_application,
 )
 
@@ -162,3 +163,83 @@ class OrganizationPrivateDocumentTests(TestCase):
         self.assertTrue(path.startswith("organization-applications/99/"))
         storage.storage.from_.assert_called_once_with("verification-documents")
         storage.storage.from_.return_value.upload.assert_called_once()
+
+
+class OrganizationApplicationToVerifiedWorkspaceTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.applicant = User.objects.create_user(
+            username="principal@example.edu",
+            email="principal@example.edu",
+            password="not-a-real-password",
+        )
+        self.admin = User.objects.create_superuser(
+            username="root@example.com",
+            email="abhijeetsingh2305k@gmail.com",
+            password="not-a-real-password",
+        )
+
+    @patch("organizations.views.has_configured_superadmin", return_value=True)
+    @patch("organizations.views._store_private_file", side_effect=[
+        "organization-applications/1/registration.pdf",
+        "organization-applications/1/authority.pdf",
+    ])
+    def test_application_review_and_verified_form_privileges_end_to_end(self, _store, _configured):
+        payload = {
+            "organization_type": "college",
+            "legal_name": "Example College Education Trust",
+            "display_name": "Example College",
+            "registration_number": "UP-AFF-2026-001",
+            "official_website": "https://example.edu",
+            "official_email": "office@example.edu",
+            "contact_phone": "+91 9876543210",
+            "representative_name": "Principal Example",
+            "representative_designation": "Principal",
+            "address": "12 Institutional Road, Civil Lines",
+            "city": "Gorakhpur",
+            "state": "Uttar Pradesh",
+            "country": "India",
+            "verification_data": '{"affiliating_university":"Example State University","affiliation_number":"AFF-2026-001"}',
+            "registration_document": SimpleUploadedFile("registration.pdf", b"%PDF-1.7 registration", content_type="application/pdf"),
+            "authority_document": SimpleUploadedFile("authority.pdf", b"%PDF-1.7 authority", content_type="application/pdf"),
+        }
+        submit_request = self.factory.post("/api/organizations/apply/", payload, format="multipart")
+        force_authenticate(submit_request, user=self.applicant)
+        submitted = OrganizationApplicationSubmitView.as_view()(submit_request)
+        self.assertEqual(submitted.status_code, 201)
+        application = OrganizationVerificationRequest.objects.get(pk=submitted.data["id"])
+        self.assertEqual(application.status, OrganizationVerificationRequest.Status.PENDING)
+        self.assertFalse(OrganizationMembership.objects.filter(user=self.applicant, is_active=True).exists())
+
+        blocked_request = self.factory.post("/api/organizations/forms/", {
+            "organization_id": "00000000-0000-0000-0000-000000000000",
+            "title": "Before approval",
+            "questions": [{"prompt": "Issue", "question_type": "short_text"}],
+        }, format="json")
+        force_authenticate(blocked_request, user=self.applicant)
+        blocked = OrganizationFormCollectionView.as_view()(blocked_request)
+        self.assertEqual(blocked.status_code, 403)
+
+        decision_request = self.factory.post("/", {"review_note": "Official evidence checked."}, format="json")
+        force_authenticate(decision_request, user=self.admin)
+        approved = AdminOrganizationVerificationDecisionView.as_view()(
+            decision_request, request_id=application.pk, decision="approve"
+        )
+        self.assertEqual(approved.status_code, 200)
+        application.refresh_from_db()
+        self.assertEqual(application.status, OrganizationVerificationRequest.Status.APPROVED)
+        organization = Organization.objects.get(display_name="Example College")
+        self.assertTrue(organization.is_verified)
+        self.assertTrue(OrganizationMembership.objects.filter(
+            organization=organization, user=self.applicant, is_active=True,
+        ).exists())
+
+        create_request = self.factory.post("/api/organizations/forms/", {
+            "organization_id": str(organization.pk),
+            "title": "Student feedback",
+            "visibility": "private",
+            "questions": [{"prompt": "Describe the issue", "question_type": "long_text"}],
+        }, format="json")
+        force_authenticate(create_request, user=self.applicant)
+        created = OrganizationFormCollectionView.as_view()(create_request)
+        self.assertEqual(created.status_code, 201)
