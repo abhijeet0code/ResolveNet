@@ -7,7 +7,7 @@ from django.core.validators import validate_email
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
+from django.utils import timezone, dateparse
 from rest_framework import permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -375,6 +375,8 @@ def _serialize_question(question):
         "position": question.position,
         "rating_min": question.rating_min,
         "rating_max": question.rating_max,
+        "validation": question.validation,
+        "show_if": question.show_if,
     }
 
 
@@ -390,15 +392,20 @@ def _validate_question_payload(raw, position):
         raise ValidationError({"questions": f"Unsupported question type: {question_type}."})
     if len(help_text) > 500:
         raise ValidationError({"questions": "Question description must be at most 500 characters."})
+
     options = raw.get("options", [])
-    if question_type in CHOICE_TYPES:
-        if not isinstance(options, list) or not 2 <= len(options) <= 20:
-            raise ValidationError({"questions": "Choice questions require between 2 and 20 options."})
+    if question_type in CHOICE_TYPES or question_type == OrganizationFormQuestion.Type.BULLET_LIST:
+        minimum = 2 if question_type in CHOICE_TYPES else 1
+        if not isinstance(options, list) or not minimum <= len(options) <= 20:
+            raise ValidationError({"questions": "Choice items require 2–20 options; bullet lists require 1–20 items."})
         options = [str(value).strip() for value in options]
-        if any(not value or len(value) > 160 for value in options) or len(set(options)) != len(options):
-            raise ValidationError({"questions": "Options must be unique, non-empty and at most 160 characters."})
+        if any(not value or len(value) > 160 for value in options):
+            raise ValidationError({"questions": "Options must be non-empty and at most 160 characters."})
+        if question_type in CHOICE_TYPES and len(set(options)) != len(options):
+            raise ValidationError({"questions": "Choice options must be unique."})
     else:
         options = []
+
     is_required = raw.get("is_required", False)
     if not isinstance(is_required, bool):
         raise ValidationError({"questions": "Required must be a boolean value."})
@@ -407,21 +414,67 @@ def _validate_question_payload(raw, position):
     if question_type == OrganizationFormQuestion.Type.RATING:
         if not isinstance(rating_min, int) or isinstance(rating_min, bool) or not isinstance(rating_max, int) or isinstance(rating_max, bool) or not 1 <= rating_min < rating_max <= 10:
             raise ValidationError({"questions": "Rating range must be within 1–10 and minimum must be below maximum."})
+
+    validation = raw.get("validation", {})
+    if not isinstance(validation, dict) or set(validation) - {"min_length", "max_length", "min_value", "max_value"}:
+        raise ValidationError({"questions": "Only supported length and numeric validation rules may be configured."})
+    cleaned_validation = {}
+    for key in ("min_length", "max_length"):
+        if key in validation:
+            value = validation[key]
+            if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 5000:
+                raise ValidationError({"questions": f"{key} must be a whole number between 0 and 5000."})
+            cleaned_validation[key] = value
+    if cleaned_validation.get("min_length", 0) > cleaned_validation.get("max_length", 5000):
+        raise ValidationError({"questions": "Minimum text length cannot exceed maximum text length."})
+    for key in ("min_value", "max_value"):
+        if key in validation:
+            try:
+                number = Decimal(str(validation[key]))
+                if not number.is_finite() or abs(number) > Decimal("1000000000"):
+                    raise InvalidOperation
+                cleaned_validation[key] = str(number)
+            except (InvalidOperation, ValueError):
+                raise ValidationError({"questions": f"{key} must be a finite number within the supported range."})
+    if Decimal(cleaned_validation.get("min_value", "-1000000000")) > Decimal(cleaned_validation.get("max_value", "1000000000")):
+        raise ValidationError({"questions": "Minimum numeric value cannot exceed maximum numeric value."})
+    if cleaned_validation and question_type not in (OrganizationFormQuestion.Type.SHORT_TEXT, OrganizationFormQuestion.Type.LONG_TEXT, OrganizationFormQuestion.Type.NUMBER):
+        raise ValidationError({"questions": "Length rules apply to text questions and numeric rules apply to number questions."})
+
+    show_if = raw.get("show_if", {})
+    if not isinstance(show_if, dict) or (show_if and set(show_if) != {"question_position", "operator", "value"}):
+        raise ValidationError({"questions": "Conditional display must reference an earlier question with an operator and value."})
+    if show_if:
+        parent_position = show_if.get("question_position")
+        operator = show_if.get("operator")
+        if not isinstance(parent_position, int) or isinstance(parent_position, bool) or not 0 <= parent_position < position:
+            raise ValidationError({"questions": "A conditional question must depend on an earlier question."})
+        if operator not in {"equals", "not_equals", "contains", "not_empty"}:
+            raise ValidationError({"questions": "Unsupported conditional operator."})
+        if operator != "not_empty" and ("value" not in show_if or len(str(show_if["value"])) > 160):
+            raise ValidationError({"questions": "Conditional values are required and limited to 160 characters."})
+    if question_type in (OrganizationFormQuestion.Type.DESCRIPTION, OrganizationFormQuestion.Type.BULLET_LIST) and show_if:
+        raise ValidationError({"questions": "Informational content blocks cannot have conditional display rules."})
+
     return {
         "prompt": prompt,
         "help_text": help_text,
         "question_type": question_type,
         "options": options,
-        "is_required": is_required if question_type != OrganizationFormQuestion.Type.DESCRIPTION else False,
+        "is_required": is_required if question_type not in (OrganizationFormQuestion.Type.DESCRIPTION, OrganizationFormQuestion.Type.BULLET_LIST) else False,
         "position": position,
         "rating_min": rating_min,
         "rating_max": rating_max,
+        "validation": cleaned_validation,
+        "show_if": show_if,
     }
 
 
 def _replace_questions(form, raw_questions):
     if not isinstance(raw_questions, list) or not 1 <= len(raw_questions) <= MAX_QUESTIONS:
-        raise ValidationError({"questions": f"Add between 1 and {MAX_QUESTIONS} questions or section descriptions."})
+        raise ValidationError({"questions": f"Add between 1 and {MAX_QUESTIONS} questions or content blocks."})
+    if form.responses.exists():
+        raise ValidationError({"questions": "Question structure is locked after the first response so existing anonymous answers cannot be detached from their questions. Edit form details or create a new version instead."})
     validated = [_validate_question_payload(item, index) for index, item in enumerate(raw_questions)]
     form.questions.all().delete()
     OrganizationFormQuestion.objects.bulk_create([
@@ -433,24 +486,57 @@ def _validate_answers(form, raw_answers):
     if not isinstance(raw_answers, dict):
         raise ValidationError({"answers": "Answers must be submitted as a question-ID object."})
     questions = list(form.questions.all())
-    known_ids = {str(question.id) for question in questions if question.question_type != OrganizationFormQuestion.Type.DESCRIPTION}
-    if set(raw_answers) - known_ids:
-        raise ValidationError({"answers": "The submission contains unknown question identifiers."})
+    answerable = {
+        str(question.id): question for question in questions
+        if question.question_type not in (
+            OrganizationFormQuestion.Type.DESCRIPTION,
+            OrganizationFormQuestion.Type.BULLET_LIST,
+        )
+    }
+    if set(raw_answers) - set(answerable):
+        raise ValidationError({"answers": "The submission contains unknown or non-answerable question identifiers."})
+
     cleaned = {}
+    answers_by_position = {}
     for question in questions:
-        if question.question_type == OrganizationFormQuestion.Type.DESCRIPTION:
+        kind = question.question_type
+        if kind in (OrganizationFormQuestion.Type.DESCRIPTION, OrganizationFormQuestion.Type.BULLET_LIST):
             continue
+        condition = question.show_if or {}
+        if condition:
+            parent_value = answers_by_position.get(condition["question_position"])
+            expected = condition.get("value")
+            operator = condition["operator"]
+            if operator == "not_empty":
+                visible = parent_value not in (None, "", [])
+            elif operator == "equals":
+                visible = parent_value == expected
+            elif operator == "not_equals":
+                visible = parent_value != expected
+            elif operator == "contains":
+                visible = expected in parent_value if isinstance(parent_value, (str, list)) else False
+            else:
+                visible = False
+            if not visible:
+                if str(question.id) in raw_answers and raw_answers[str(question.id)] not in (None, "", []):
+                    raise ValidationError({"answers": f'"{question.prompt}" is not applicable based on your earlier answer.'})
+                answers_by_position[question.position] = None
+                continue
+
         value = raw_answers.get(str(question.id))
         if value in (None, "", []):
             if question.is_required:
                 raise ValidationError({"answers": f'"{question.prompt}" is required.'})
+            answers_by_position[question.position] = None
             continue
-            # Empty optional answers are omitted rather than stored.
-        kind = question.question_type
+
+        rules = question.validation or {}
         if kind in (OrganizationFormQuestion.Type.SHORT_TEXT, OrganizationFormQuestion.Type.LONG_TEXT):
-            if not isinstance(value, str) or len(value) > (1000 if kind == OrganizationFormQuestion.Type.SHORT_TEXT else 5000):
-                raise ValidationError({"answers": f'"{question.prompt}" contains invalid or oversized text.'})
-            cleaned[str(question.id)] = value.strip()
+            maximum = min(rules.get("max_length", 1000 if kind == OrganizationFormQuestion.Type.SHORT_TEXT else 5000), 1000 if kind == OrganizationFormQuestion.Type.SHORT_TEXT else 5000)
+            if not isinstance(value, str) or len(value.strip()) > maximum or len(value.strip()) < rules.get("min_length", 0):
+                raise ValidationError({"answers": f'"{question.prompt}" does not meet the configured text length limits.'})
+            value = value.strip()
+            cleaned[str(question.id)] = value
         elif kind == OrganizationFormQuestion.Type.EMAIL:
             if not isinstance(value, str) or len(value) > 254:
                 raise ValidationError({"answers": f'"{question.prompt}" must be a valid email address.'})
@@ -458,16 +544,16 @@ def _validate_answers(form, raw_answers):
                 validate_email_value(value)
             except DjangoValidationError:
                 raise ValidationError({"answers": f'"{question.prompt}" must be a valid email address.'})
-            cleaned[str(question.id)] = value.strip().lower()
+            value = value.strip().lower()
+            cleaned[str(question.id)] = value
         elif kind in CHOICE_TYPES:
             if kind == OrganizationFormQuestion.Type.MULTIPLE_CHOICE:
                 if not isinstance(value, list) or not value or len(value) > len(question.options) or any(item not in question.options for item in value):
                     raise ValidationError({"answers": f'"{question.prompt}" contains an invalid selection.'})
-                cleaned[str(question.id)] = list(dict.fromkeys(value))
-            else:
-                if not isinstance(value, str) or value not in question.options:
-                    raise ValidationError({"answers": f'"{question.prompt}" contains an invalid selection.'})
-                cleaned[str(question.id)] = value
+                value = list(dict.fromkeys(value))
+            elif not isinstance(value, str) or value not in question.options:
+                raise ValidationError({"answers": f'"{question.prompt}" contains an invalid selection.'})
+            cleaned[str(question.id)] = value
         elif kind == OrganizationFormQuestion.Type.RATING:
             if not isinstance(value, int) or isinstance(value, bool) or not question.rating_min <= value <= question.rating_max:
                 raise ValidationError({"answers": f'"{question.prompt}" must be a rating from {question.rating_min} to {question.rating_max}.'})
@@ -477,9 +563,14 @@ def _validate_answers(form, raw_answers):
                 number = Decimal(str(value))
                 if not number.is_finite() or abs(number) > Decimal("1000000000"):
                     raise InvalidOperation
+                if "min_value" in rules and number < Decimal(rules["min_value"]):
+                    raise InvalidOperation
+                if "max_value" in rules and number > Decimal(rules["max_value"]):
+                    raise InvalidOperation
             except (InvalidOperation, ValueError):
-                raise ValidationError({"answers": f'"{question.prompt}" must be a valid number.'})
-            cleaned[str(question.id)] = str(number)
+                raise ValidationError({"answers": f'"{question.prompt}" is outside the configured numeric range.'})
+            value = str(number)
+            cleaned[str(question.id)] = value
         elif kind == OrganizationFormQuestion.Type.DATE:
             if not isinstance(value, str):
                 raise ValidationError({"answers": f'"{question.prompt}" must be a valid date.'})
@@ -488,6 +579,7 @@ def _validate_answers(form, raw_answers):
             except ValueError:
                 raise ValidationError({"answers": f'"{question.prompt}" must be a valid date.'})
             cleaned[str(question.id)] = value
+        answers_by_position[question.position] = value
     return cleaned
 
 
