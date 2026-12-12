@@ -57,6 +57,10 @@ const AppRoute = () => {
             path: "forms",
             element: <OrganizationForms />,
           },
+          {
+            path: "users/:userId",
+            element: <PublicProfile />,
+          },
         ],
       },
       {
