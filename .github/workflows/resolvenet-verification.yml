@@ -66,6 +66,10 @@ jobs:
       - name: Check production security settings
         env:
           DEBUG: "False"
+          # CI validates the strict HSTS profile. Production may disable
+          # subdomain/preload only after an explicit domain inventory review.
+          SECURE_HSTS_INCLUDE_SUBDOMAINS: "True"
+          SECURE_HSTS_PRELOAD: "True"
         run: python manage.py check --deploy --fail-level WARNING
       - name: Static security analysis (Bandit)
         run: bandit -r accounts government organizations feedback_main -ll -ii
