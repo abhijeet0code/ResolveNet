@@ -19,6 +19,7 @@ function getError(error) {
 
 export default function OrganizationForms() {
   const [organization, setOrganization] = useState(null);
+  const [organizations, setOrganizations] = useState([]);
   const [forms, setForms] = useState([]);
   const [availableForms, setAvailableForms] = useState([]);
   const [activeForm, setActiveForm] = useState(null);
@@ -41,7 +42,9 @@ export default function OrganizationForms() {
       let org = null;
       try {
         const mine = await axiosInstance.get("/api/organizations/mine/");
-        org = mine.data.organization;
+        const memberships = mine.data.organizations || (mine.data.organization ? [mine.data.organization] : []);
+        setOrganizations(memberships);
+        org = memberships[0] || null;
       } catch {
         // Public visitors can browse and submit forms without an account.
       }
@@ -59,6 +62,17 @@ export default function OrganizationForms() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const switchOrganization = async (organizationId) => {
+    const selected = organizations.find((item) => item.id === organizationId);
+    if (!selected) return;
+    setOrganization(selected);
+    setError("");
+    try {
+      const list = await axiosInstance.get("/api/organizations/forms/", { params: { organization_id: selected.id } });
+      setForms(list.data);
+    } catch (requestError) { setError(getError(requestError)); }
+  };
 
   const addQuestion = () => {
     if (questions.length >= 50) return;
@@ -144,7 +158,8 @@ export default function OrganizationForms() {
         {notice && <div role="status" className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-error/30 bg-surface px-4 py-3 text-sm text-error">{error}</div>}
         {loading ? <p className="text-sm text-text-secondary">Loading forms…</p> : <>
-          <nav className="flex flex-wrap gap-2 border-b border-border pb-3">{tabs.map(([key, label]) => <button key={key} type="button" onClick={() => { setTab(key); setError(""); setNotice(""); }} className={`rounded-lg px-3 py-2 text-sm ${tab === key ? "bg-primary text-white" : "border border-border text-text-secondary hover:bg-secondary"}`}>{label}</button>)}</nav>
+          {organizations.length > 1 && <label className="block max-w-md"><span className="mb-1 block text-xs font-medium text-text-muted">Organization workspace</span><select value={organization?.id || ""} onChange={(event) => switchOrganization(event.target.value)} className={inputClass}>{organizations.map((item) => <option key={item.id} value={item.id}>{item.display_name} · {item.organization_type}</option>)}</select></label>}
+        <nav className="flex flex-wrap gap-2 border-b border-border pb-3">{tabs.map(([key, label]) => <button key={key} type="button" onClick={() => { setTab(key); setError(""); setNotice(""); }} className={`rounded-lg px-3 py-2 text-sm ${tab === key ? "bg-primary text-white" : "border border-border text-text-secondary hover:bg-secondary"}`}>{label}</button>)}</nav>
 
           {tab === "available" && (
             <section className="space-y-3">
