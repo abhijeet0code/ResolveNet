@@ -313,7 +313,7 @@ class VerifiedOrganizationListView(APIView):
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from django.core.validators import validate_email as validate_email_value
-from django.db.models import Avg, Count
+from django.db.models import Q
 from .models import AnonymousFormResponse, OrganizationForm, OrganizationFormQuestion
 
 
@@ -324,7 +324,6 @@ CHOICE_TYPES = {
 }
 QUESTION_TYPES = {choice for choice, _label in OrganizationFormQuestion.Type.choices}
 MAX_QUESTIONS = 50
-MIN_PUBLIC_ANALYTICS_RESPONSES = 5
 
 
 class AnonymousFormSubmissionThrottle(SimpleRateThrottle):
@@ -381,17 +380,20 @@ def _validate_question_payload(raw, position):
             raise ValidationError({"questions": "Options must be unique, non-empty and at most 160 characters."})
     else:
         options = []
+    is_required = raw.get("is_required", False)
+    if not isinstance(is_required, bool):
+        raise ValidationError({"questions": "Required must be a boolean value."})
     rating_min = raw.get("rating_min", 1)
     rating_max = raw.get("rating_max", 5)
     if question_type == OrganizationFormQuestion.Type.RATING:
-        if not isinstance(rating_min, int) or not isinstance(rating_max, int) or not 1 <= rating_min < rating_max <= 10:
+        if not isinstance(rating_min, int) or isinstance(rating_min, bool) or not isinstance(rating_max, int) or isinstance(rating_max, bool) or not 1 <= rating_min < rating_max <= 10:
             raise ValidationError({"questions": "Rating range must be within 1–10 and minimum must be below maximum."})
     return {
         "prompt": prompt,
         "help_text": help_text,
         "question_type": question_type,
         "options": options,
-        "is_required": bool(raw.get("is_required", False)) if question_type != OrganizationFormQuestion.Type.DESCRIPTION else False,
+        "is_required": is_required if question_type != OrganizationFormQuestion.Type.DESCRIPTION else False,
         "position": position,
         "rating_min": rating_min,
         "rating_max": rating_max,
@@ -499,8 +501,12 @@ class OrganizationFormCollectionView(APIView):
             allow_submissions=True,
             organization__is_verified=True,
             organization__is_active=True,
-        ).select_related("organization").prefetch_related("questions")
+        ).filter(Q(closes_at__isnull=True) | Q(closes_at__gt=timezone.now())).select_related("organization").prefetch_related("questions")
         if organization_id:
+            try:
+                uuid.UUID(str(organization_id))
+            except (TypeError, ValueError):
+                raise ValidationError({"organization_id": "A valid organization identifier is required."})
             membership = _organization_membership(request.user, organization_id)
             if not membership:
                 raise PermissionDenied("Only representatives of this organization can view its unpublished form drafts.")
