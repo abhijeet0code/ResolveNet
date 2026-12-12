@@ -3,6 +3,7 @@ from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Profile
+from organizations.models import Organization, OrganizationMembership
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest
 from .application_views import AdminVerificationDecisionView
 
@@ -36,6 +37,12 @@ class GovernmentPrivilegeBoundaryTests(TestCase):
         self.applicant.refresh_from_db()
         self.assertEqual(self.applicant.profile.role, Profile.Role.OFFICIAL)
         self.assertTrue(DepartmentMembership.objects.filter(user=self.applicant, department=self.department, is_active=True).exists())
+        self.department.refresh_from_db()
+        self.assertIsNotNone(self.department.organization_id)
+        self.assertTrue(self.department.organization.is_verified)
+        self.assertTrue(OrganizationMembership.objects.filter(
+            organization=self.department.organization, user=self.applicant, is_active=True
+        ).exists())
 
     def test_request_cannot_be_approved_twice(self):
         request = self.factory.post("/", {}, format="json")
