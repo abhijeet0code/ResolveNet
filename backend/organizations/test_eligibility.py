@@ -81,12 +81,15 @@ class OrganizationApplicantEligibilityTests(TestCase):
             "organization-applications/2/authority.pdf",
             "organization-applications/3/registration.pdf",
             "organization-applications/3/authority.pdf",
+            "organization-applications/4/registration.pdf",
+            "organization-applications/4/authority.pdf",
         ],
     )
-    def test_government_private_sector_and_self_employed_can_apply(self, _store, _configured):
+    def test_working_professional_government_private_sector_and_self_employed_can_apply(self, _store, _configured):
         for index, occupation in enumerate(
             (
                 Profile.Occupation.GOVERNMENT_OFFICIAL,
+                Profile.Occupation.WORKING_PROFESSIONAL,
                 Profile.Occupation.PRIVATE_SECTOR,
                 Profile.Occupation.SELF_EMPLOYED,
             )
@@ -102,4 +105,4 @@ class OrganizationApplicantEligibilityTests(TestCase):
                 self.assertEqual(response.status_code, 201, getattr(response, "data", None))
                 self.assertEqual(response.data["status"], "pending")
 
-        self.assertEqual(OrganizationVerificationRequest.objects.count(), 3)
+        self.assertEqual(OrganizationVerificationRequest.objects.count(), 4)
