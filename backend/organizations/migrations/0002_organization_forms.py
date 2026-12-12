@@ -56,6 +56,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(model_name="organizationform", index=models.Index(fields=["organization", "status"], name="org_form_org_status_idx")),
         migrations.AddConstraint(model_name="organizationformquestion", constraint=models.UniqueConstraint(fields=("form", "position"), name="unique_org_form_question_position")),
-        migrations.AddConstraint(model_name="organizationformquestion", constraint=models.CheckConstraint(condition=models.Q(("rating_min__gte", 1), ("rating_max__lte", 10), ("rating_min__lte", models.F("rating_max"))), name="valid_org_form_rating_range")),
+        migrations.AddConstraint(model_name="organizationformquestion", constraint=models.CheckConstraint(condition=models.Q(rating_min__gte=1, rating_max__lte=10, rating_min__lte=models.F("rating_max")), name="valid_org_form_rating_range")),
         migrations.AddIndex(model_name="anonymousformresponse", index=models.Index(fields=["form", "submitted_at"], name="org_form_response_date_idx")),
     ]
