@@ -125,7 +125,7 @@ class PostDetailVisibilityTests(TestCase):
             (SuggestionVoteView, "post", {"suggestion_id": suggestion.pk}),
             (SuggestionUpvoteToggleView, "post", {"suggestion_id": suggestion.pk}),
             (SuggestionReportView, "post", {"suggestion_id": suggestion.pk}),
-            (SuggestionManageView, "post", {"suggestion_id": suggestion.pk}),
+            (SuggestionManageView, "patch", {"suggestion_id": suggestion.pk}),
             (SuggestionDetailView, "delete", {"suggestion_id": suggestion.pk}),
         )
         for view, method, kwargs in cases:
@@ -134,6 +134,8 @@ class PostDetailVisibilityTests(TestCase):
                     request = self.factory.get("/api/posts/suggestions/")
                 elif method == "delete":
                     request = self.factory.delete("/api/posts/suggestions/")
+                elif method == "patch":
+                    request = self.factory.patch("/api/posts/suggestions/", {"approx_budget": "1"}, format="json")
                 else:
                     payload = {"text": "A reply"} if view is SuggestionReplyListCreateView else {"value": 1}
                     request = self.factory.post("/api/posts/suggestions/", payload, format="json")
