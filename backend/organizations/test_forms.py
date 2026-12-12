@@ -317,3 +317,12 @@ class OrganizationFormsPrivacyTests(TestCase):
         call_command("purge_expired_form_responses")
         self.assertFalse(AnonymousFormResponse.objects.filter(pk=old_response.pk).exists())
         self.assertTrue(AnonymousFormResponse.objects.filter(pk=recent_response.pk).exists())
+
+
+    def test_public_form_listing_does_not_expose_private_response_counts(self):
+        AnonymousFormResponse.objects.create(form=self.form, answers={str(self.question.id): 4})
+        request = self.factory.get("/api/organizations/forms/")
+        response = OrganizationFormCollectionView.as_view()(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data[0]["response_count"], None)
+
