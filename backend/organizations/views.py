@@ -905,7 +905,11 @@ class OrganizationFormAnalyticsView(APIView):
                     result["average"] = round(sum(ratings) / len(ratings), 2) if ratings else None
                     result["counts"] = rating_counts
             else:
-                result["answered_count"] = sum(1 for answer in form.responses.values_list("answers", flat=True) if str(question.id) in answer)
+                answered_count = sum(1 for answer in form.responses.values_list("answers", flat=True) if str(question.id) in answer)
+                if not member and 0 < answered_count < 3:
+                    result["suppressed"] = True
+                else:
+                    result["answered_count"] = answered_count
                 # Free-text values and email answers are never included in public analytics.
             results.append(result)
         return Response({"suppressed": False, "response_count": total, "visibility": form.visibility, "questions": results})
