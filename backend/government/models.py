@@ -15,6 +15,7 @@ class Department(models.Model):
     state = models.CharField(max_length=100, blank=True)
     jurisdiction = models.CharField(max_length=180, blank=True)
     notification_email = models.EmailField(blank=True)
+    organization = models.OneToOneField("organizations.Organization", null=True, blank=True, on_delete=models.SET_NULL, related_name="government_department")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
