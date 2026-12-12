@@ -8,6 +8,7 @@ import { useSelector } from "react-redux";
 const navLinks = [
   { name: "Home", path: "/" },
   { name: "Explore", path: "/explore" },
+  { name: "Forms", path: "/forms" },
   { name: "How it works", path: "/how-it-works" },
   { name: "Solutions", path: "/solutions" },
   { name: "About", path: "/about" },
