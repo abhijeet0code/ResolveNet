@@ -34,9 +34,25 @@ def _decode_supabase_access_token(token):
         algorithm = header.get("alg")
         if algorithm == "HS256":
             if not settings.SUPABASE_JWT_SECRET:
-                raise AuthenticationFailed(
-                    "Configure the server-only SUPABASE_JWT_SECRET for legacy HS256 projects."
+                # Backward-compatible verification for legacy projects. Configure
+                # SUPABASE_JWT_SECRET server-side to remove this remote round-trip.
+                response = requests.get(
+                    f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/user",
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "apikey": settings.SUPABASE_PUBLISHABLE_KEY,
+                    },
+                    timeout=3,
                 )
+                response.raise_for_status()
+                supabase_user = response.json()
+                return {
+                    "sub": supabase_user.get("id"),
+                    "email": supabase_user.get("email"),
+                    "iss": issuer,
+                    "aud": "authenticated",
+                    "_verified_supabase_user": supabase_user,
+                }
             return jwt.decode(
                 token,
                 settings.SUPABASE_JWT_SECRET,
@@ -97,19 +113,21 @@ class SupabaseAuthentication(BaseAuthentication):
             # First login only: verify the email-confirmation state with Supabase
             # before linking/creating a local account. Never trust an unverified
             # email claim to attach an existing account.
-            try:
-                response = requests.get(
-                    f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/user",
-                    headers={
-                        "Authorization": f"Bearer {parts[1]}",
-                        "apikey": settings.SUPABASE_PUBLISHABLE_KEY,
-                    },
-                    timeout=3,
-                )
-                response.raise_for_status()
-                supabase_user = response.json()
-            except (requests.RequestException, ValueError):
-                raise AuthenticationFailed("Unable to verify this Supabase identity.")
+            supabase_user = claims.get("_verified_supabase_user")
+            if supabase_user is None:
+                try:
+                    response = requests.get(
+                        f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/user",
+                        headers={
+                            "Authorization": f"Bearer {parts[1]}",
+                            "apikey": settings.SUPABASE_PUBLISHABLE_KEY,
+                        },
+                        timeout=3,
+                    )
+                    response.raise_for_status()
+                    supabase_user = response.json()
+                except (requests.RequestException, ValueError):
+                    raise AuthenticationFailed("Unable to verify this Supabase identity.")
 
             email = (supabase_user.get("email") or "").strip().lower()
             verified = bool(
