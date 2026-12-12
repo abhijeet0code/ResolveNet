@@ -120,6 +120,9 @@ class OrganizationForm(models.Model):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT, db_index=True)
     allow_submissions = models.BooleanField(default=True)
     closes_at = models.DateTimeField(null=True, blank=True)
+    max_responses = models.PositiveIntegerField(null=True, blank=True)
+    confirmation_message = models.CharField(max_length=500, default="Thank you. Your response has been submitted.")
+    response_retention_days = models.PositiveSmallIntegerField(default=365)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -143,6 +146,7 @@ class OrganizationFormQuestion(models.Model):
         RATING = "rating", "Rating"
         DATE = "date", "Date"
         DESCRIPTION = "description", "Section / description"
+        BULLET_LIST = "bullet_list", "Bullet list"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     form = models.ForeignKey(OrganizationForm, on_delete=models.CASCADE, related_name="questions")
@@ -154,6 +158,8 @@ class OrganizationFormQuestion(models.Model):
     position = models.PositiveSmallIntegerField(default=0)
     rating_min = models.PositiveSmallIntegerField(default=1)
     rating_max = models.PositiveSmallIntegerField(default=5)
+    validation = models.JSONField(default=dict, blank=True)
+    show_if = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ["position", "id"]
