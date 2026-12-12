@@ -278,17 +278,36 @@ class AdminOrganizationVerificationDecisionView(APIView):
             if decision == "approve":
                 parsed = urlparse(item.official_website) if item.official_website else None
                 domain = (parsed.hostname or "").lower().removeprefix("www.") if parsed else ""
-                organization = Organization.objects.create(
-                    organization_type=item.organization_type, is_verified=True, legal_name=item.legal_name,
-                    display_name=item.display_name, registration_number=item.registration_number,
-                    official_website=item.official_website, official_email_domain=domain,
-                    address=item.address, city=item.city, state=item.state, country=item.country,
-                    verification_reference=item.registration_number or str(item.pk),
-                    verified_at=timezone.now(),
-                )
-                OrganizationMembership.objects.create(
+                organization = None
+                if item.registration_number:
+                    organization = Organization.objects.select_for_update().filter(
+                        organization_type=item.organization_type,
+                        registration_number__iexact=item.registration_number,
+                    ).first()
+                if organization is None:
+                    organization = Organization.objects.select_for_update().filter(
+                        organization_type=item.organization_type,
+                        legal_name__iexact=item.legal_name,
+                    ).first()
+                if organization and organization.registration_number and item.registration_number and organization.registration_number.lower() != item.registration_number.lower():
+                    raise ValidationError({"detail": "The organization name matches an existing record but its registration identifier differs. Escalate for manual review."})
+                if organization is None:
+                    organization = Organization.objects.create(
+                        organization_type=item.organization_type, is_verified=True, legal_name=item.legal_name,
+                        display_name=item.display_name, registration_number=item.registration_number,
+                        official_website=item.official_website, official_email_domain=domain,
+                        address=item.address, city=item.city, state=item.state, country=item.country,
+                        verification_reference=item.registration_number or str(item.pk),
+                        verified_at=timezone.now(),
+                    )
+                else:
+                    organization.is_verified = True
+                    organization.is_active = True
+                    organization.verified_at = timezone.now()
+                    organization.save(update_fields=["is_verified", "is_active", "verified_at"])
+                OrganizationMembership.objects.update_or_create(
                     organization=organization, user=item.applicant,
-                    designation=item.representative_designation, is_primary_contact=True,
+                    defaults={"designation": item.representative_designation, "is_primary_contact": True, "is_active": True},
                 )
                 item.status = OrganizationVerificationRequest.Status.APPROVED
             else:
