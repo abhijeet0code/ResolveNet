@@ -152,7 +152,6 @@ def _validate_application(data):
 
 
 class OrganizationApplicationSubmitView(APIView):
-    authentication_classes = []
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [OrganizationApplicationThrottle, OrganizationApplicationIPThrottle]
     parser_classes = [MultiPartParser, FormParser]
