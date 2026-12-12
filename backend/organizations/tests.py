@@ -38,11 +38,16 @@ class OrganizationApplicationValidationTests(TestCase):
         return payload
 
     def test_all_four_organization_types_accept_their_required_evidence_fields(self):
-        for organization_type in ("government", "college", "university", "industry"):
+        for organization_type in ("college", "university", "industry"):
             with self.subTest(organization_type=organization_type):
                 cleaned, errors = _validate_application(self.base_payload(organization_type))
                 self.assertEqual(errors, {})
                 self.assertEqual(cleaned["organization_type"], organization_type)
+
+    def test_government_uses_its_existing_verification_workflow(self):
+        payload = self.base_payload("government")
+        _, errors = _validate_application(payload)
+        self.assertIn("organization_type", errors)
 
     def test_rejects_invalid_type_and_missing_type_specific_evidence(self):
         payload = self.base_payload("college")
