@@ -31,7 +31,7 @@ class Organization(models.Model):
 
     class Meta:
         ordering = ["display_name"]
-        indexes = [models.Index(fields=["organization_type", "is_verified", "is_active"])]
+        indexes = [models.Index(fields=["organization_type", "is_verified", "is_active"], name="org_type_verified_active_idx")]
 
     def __str__(self):
         return self.display_name
@@ -93,7 +93,7 @@ class OrganizationVerificationRequest(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["applicant"], condition=Q(status="pending"), name="one_pending_org_request_per_user"),
         ]
-        indexes = [models.Index(fields=["status", "organization_type", "created_at"])]
+        indexes = [models.Index(fields=["status", "organization_type", "created_at"], name="org_req_status_type_idx")]
 
     def __str__(self):
         return f"{self.display_name} ({self.status})"
