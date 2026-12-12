@@ -5,9 +5,7 @@ export const loginUser = createAsyncThunk(
   "auth/login",
   async (credentials, thunkApi) => {
     try {
-      let res = await axiosInstance.post("/api/auth/login/", credentials);
-      console.log("login",res);
-      
+      let res = await axiosInstance.post("/api/auth/login/", credentials, { signal: thunkApi.signal });
       return res.data;
     } catch (error) {
       return thunkApi.rejectWithValue(
@@ -21,9 +19,8 @@ export const registerUser = createAsyncThunk(
   "auth/register",
   async (credentials, thunkApi) => {
     try {
-      let res = await axiosInstance.post("/api/auth/register/", credentials);
+      let res = await axiosInstance.post("/api/auth/register/", credentials, { signal: thunkApi.signal });
       // RegisterView is a plain CreateAPIView -> flat response, not nested under "data"
-      console.log("register",res);
       return res.data;
     } catch (error) {
       return thunkApi.rejectWithValue(
@@ -37,9 +34,10 @@ export const loggedUser = createAsyncThunk(
   "auth/me",
   async (_, thunkApi) => {
     try {
-      let res = await axiosInstance.get("/api/auth/me/");
-      console.log("loggedUser",res);
-      
+      if (!localStorage.getItem("token")) {
+        return thunkApi.rejectWithValue("Not logged in");
+      }
+      let res = await axiosInstance.get("/api/auth/me/", { signal: thunkApi.signal });
       return res.data;
     }  catch (error) {
       return thunkApi.rejectWithValue(error.response?.data || "Not logged in");
