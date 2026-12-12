@@ -1,11 +1,20 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
 
-// https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(),
-    tailwindcss()
-  ],
+  return {
+    plugins: [react(), tailwindcss()],
+    // Keep browser requests same-origin; Vite forwards API calls to Django in dev.
+    server: {
+      proxy: {
+        '/api': {
+          target: env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
+      },
+    },
+  }
 })
