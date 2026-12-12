@@ -660,6 +660,7 @@ class OrganizationFormCollectionView(APIView):
             ).exclude(status=OrganizationForm.Status.ARCHIVED).select_related("organization").prefetch_related("questions")
         return Response([{
             "id": str(item.id), "title": item.title, "description": item.description,
+            "department_label": item.department_label,
             "visibility": item.visibility, "organization_id": str(item.organization_id),
             "organization_name": item.organization.display_name,
             "organization_type": item.organization.organization_type,
@@ -680,8 +681,11 @@ class OrganizationFormCollectionView(APIView):
         title = str(request.data.get("title", "")).strip()
         description = str(request.data.get("description", "")).strip()
         visibility = request.data.get("visibility", OrganizationForm.Visibility.PRIVATE)
+        department_label = str(request.data.get("department_label", "")).strip()
         if not title or len(title) > 180 or len(description) > 2000:
             raise ValidationError({"title": "A title is required (maximum 180 characters); description is limited to 2,000 characters."})
+        if len(department_label) > 160:
+            raise ValidationError({"department_label": "Department or unit name is limited to 160 characters."})
         if visibility not in OrganizationForm.Visibility.values:
             raise ValidationError({"visibility": "Choose public or private analytics."})
         max_responses = request.data.get("max_responses")
@@ -715,7 +719,7 @@ class OrganizationFormCollectionView(APIView):
         with transaction.atomic():
             form = OrganizationForm.objects.create(
                 organization=membership.organization, created_by=request.user,
-                title=title, description=description, visibility=visibility,
+                title=title, description=description, department_label=department_label, visibility=visibility,
                 max_responses=max_responses, response_retention_days=retention_days,
                 confirmation_message=confirmation_message, closes_at=closes_at,
             )
@@ -739,6 +743,7 @@ class OrganizationFormDetailView(APIView):
             raise PermissionDenied("This form is not publicly available.")
         data = {
             "id": str(form.id), "title": form.title, "description": form.description,
+            "department_label": form.department_label,
             "visibility": form.visibility, "status": form.status,
             "organization_id": str(form.organization_id), "organization_name": form.organization.display_name,
             "questions": [_serialize_question(q) for q in form.questions.all()],
@@ -764,6 +769,11 @@ class OrganizationFormDetailView(APIView):
                     if (field == "title" and not value) or len(value) > limit:
                         raise ValidationError({field: f"Enter a value of at most {limit} characters."})
                     setattr(form, field, value)
+            if "department_label" in request.data:
+                department_label = str(request.data["department_label"]).strip()
+                if len(department_label) > 160:
+                    raise ValidationError({"department_label": "Department or unit name is limited to 160 characters."})
+                form.department_label = department_label
             if "visibility" in request.data:
                 if request.data["visibility"] not in OrganizationForm.Visibility.values:
                     raise ValidationError({"visibility": "Choose public or private analytics."})
