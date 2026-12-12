@@ -13,6 +13,8 @@ from .views import (
     OrganizationFormCollectionView,
     OrganizationFormResponsesView,
     OrganizationFormDetailView,
+    _validate_question_payload,
+    _validate_answers,
 )
 
 
@@ -191,3 +193,74 @@ class OrganizationFormsPrivacyTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.form.refresh_from_db()
         self.assertEqual(self.form.status, OrganizationForm.Status.PUBLISHED)
+
+
+    def test_email_questions_are_always_optional(self):
+        payload = _validate_question_payload({
+            "prompt": "Contact email",
+            "question_type": "email",
+            "is_required": True,
+        }, 0)
+        self.assertFalse(payload["is_required"])
+
+    def test_conditional_question_is_skipped_when_parent_answer_does_not_match(self):
+        parent = OrganizationFormQuestion.objects.create(
+            form=self.form,
+            prompt="Is this about the library?",
+            question_type=OrganizationFormQuestion.Type.SINGLE_CHOICE,
+            options=["Yes", "No"],
+            position=0,
+        )
+        child = OrganizationFormQuestion.objects.create(
+            form=self.form,
+            prompt="Describe the library issue",
+            question_type=OrganizationFormQuestion.Type.SHORT_TEXT,
+            is_required=True,
+            position=1,
+            show_if={"question_position": 0, "operator": "equals", "value": "Yes"},
+        )
+        answers = _validate_answers(self.form, {str(parent.id): "No"})
+        self.assertEqual(answers, {str(parent.id): "No"})
+        with self.assertRaises(Exception):
+            _validate_answers(self.form, {str(parent.id): "No", str(child.id): "Should not be accepted"})
+
+    def test_server_enforces_configured_text_length(self):
+        question = OrganizationFormQuestion.objects.create(
+            form=self.form,
+            prompt="Short explanation",
+            question_type=OrganizationFormQuestion.Type.SHORT_TEXT,
+            position=1,
+            validation={"min_length": 5, "max_length": 8},
+        )
+        with self.assertRaises(Exception):
+            _validate_answers(self.form, {str(self.question.id): 3, str(question.id): "bad"})
+        result = _validate_answers(self.form, {str(self.question.id): 3, str(question.id): "valid"})
+        self.assertEqual(result[str(question.id)], "valid")
+
+    def test_bullet_list_is_content_not_a_respondent_answer(self):
+        item = OrganizationFormQuestion.objects.create(
+            form=self.form,
+            prompt="Read before answering",
+            question_type=OrganizationFormQuestion.Type.BULLET_LIST,
+            options=["Keep reports factual", "Do not include personal identifiers"],
+            position=1,
+        )
+        with self.assertRaises(Exception):
+            _validate_answers(self.form, {str(self.question.id): 3, str(item.id): "forged answer"})
+
+    def test_response_limit_closes_form_and_returns_custom_confirmation(self):
+        self.form.max_responses = 1
+        self.form.confirmation_message = "Your anonymous report has been received."
+        self.form.save(update_fields=["max_responses", "confirmation_message"])
+        request = self.factory.post(
+            f"/api/organizations/forms/{self.form.id}/submit/",
+            {"answers": {str(self.question.id): 4}},
+            format="json",
+        )
+        response = AnonymousOrganizationFormSubmissionView.as_view()(request, form_id=self.form.id)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["confirmation_message"], "Your anonymous report has been received.")
+        self.form.refresh_from_db()
+        self.assertEqual(self.form.status, OrganizationForm.Status.CLOSED)
+        self.assertFalse(self.form.allow_submissions)
+        self.assertEqual(AnonymousFormResponse.objects.filter(form=self.form).count(), 1)
