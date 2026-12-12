@@ -193,7 +193,7 @@ export default function OrganizationVerification() {
           <form onSubmit={submit} className="space-y-6 rounded-xl border border-border bg-surface p-5 sm:p-6">
             <section className="space-y-4">
               <h2 className="font-semibold text-text-primary">Organization details</h2>
-              <Field label="Organization type"><select name="organization_type" value={form.organization_type} onChange={(event) => { updateField(event); setEvidence({}); }} className={inputClass}>{types.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
+              <Field label="Organization type"><select name="organization_type" value={form.organization_type} onChange={(event) => { updateField(event); setEvidence(event.target.value === "industry" ? { business_identifier_type: "CIN" } : {}); }} className={inputClass}>{types.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Registered legal name"><input required name="legal_name" maxLength={200} value={form.legal_name} onChange={updateField} className={inputClass}/></Field>
                 <Field label="Public organization name"><input required name="display_name" maxLength={200} value={form.display_name} onChange={updateField} className={inputClass}/></Field>
