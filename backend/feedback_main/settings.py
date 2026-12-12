@@ -116,6 +116,8 @@ DATABASES = {
 SUPABASE_URL = config("SUPABASE_URL")
 SUPABASE_PUBLISHABLE_KEY = config("SUPABASE_PUBLISHABLE_KEY")
 SUPABASE_SECRET_KEY = config("SUPABASE_SECRET_KEY")
+# Legacy HS256 signing secret; keep server-only and never expose as VITE_*. 
+SUPABASE_JWT_SECRET = config("SUPABASE_JWT_SECRET", default="")
 
 # Optional outbound mail is used only for existing department complaint alerts.
 # Government verification requests are reviewed from the protected dashboard queue.
