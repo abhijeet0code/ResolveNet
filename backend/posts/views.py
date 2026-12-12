@@ -1,3 +1,4 @@
+import math
 import uuid
 from datetime import timedelta
 
@@ -143,14 +144,40 @@ class PostCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if len(images) > 5:
+            raise ValidationError({"images": "A post can contain at most 5 images."})
         extensions = [validate_uploaded_image(image) for image in images]
 
-        caption = request.data.get("caption", "").strip()
+        caption = str(request.data.get("caption", "")).strip()
         if not caption:
             return Response(
                 {"caption": "Caption is required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        if len(caption) > 5000:
+            raise ValidationError({"caption": "Caption is limited to 5,000 characters."})
+
+        location_name = str(request.data.get("location_name", "")).strip()
+        city = str(request.data.get("city", "")).strip()
+        state = str(request.data.get("state", "")).strip()
+        if len(location_name) > 255 or len(city) > 100 or len(state) > 100:
+            raise ValidationError({"location": "Location name, city or state exceeds its allowed length."})
+
+        raw_latitude = request.data.get("latitude")
+        raw_longitude = request.data.get("longitude")
+        if bool(raw_latitude) != bool(raw_longitude):
+            raise ValidationError({"location": "Latitude and longitude must be provided together."})
+        latitude = longitude = None
+        if raw_latitude and raw_longitude:
+            try:
+                latitude, longitude = float(raw_latitude), float(raw_longitude)
+            except (TypeError, ValueError):
+                raise ValidationError({"location": "Latitude and longitude must be valid numbers."})
+            if not math.isfinite(latitude) or not math.isfinite(longitude):
+                raise ValidationError({"location": "Latitude and longitude must be finite numbers."})
+            if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+                raise ValidationError({"location": "Latitude must be between -90 and 90 and longitude between -180 and 180."})
 
         department = get_object_or_404(
             Department.objects.filter(
@@ -169,11 +196,11 @@ class PostCreateView(APIView):
                 post = Post.objects.create(
                     author=request.user,
                     caption=caption,
-                    location_name=request.data.get("location_name", ""),
-                    city=request.data.get("city", ""),
-                    state=request.data.get("state", ""),
-                    latitude=request.data.get("latitude") or None,
-                    longitude=request.data.get("longitude") or None,
+                    location_name=location_name,
+                    city=city,
+                    state=state,
+                    latitude=latitude,
+                    longitude=longitude,
                 )
 
                 # The server creates the assignment; clients cannot set its status.
