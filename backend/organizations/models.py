@@ -137,6 +137,7 @@ class OrganizationForm(models.Model):
 class OrganizationFormQuestion(models.Model):
     class Type(models.TextChoices):
         SHORT_TEXT = "short_text", "Short answer"
+        NAME = "name", "Name"
         LONG_TEXT = "long_text", "Paragraph"
         SINGLE_CHOICE = "single_choice", "Multiple choice"
         MULTIPLE_CHOICE = "multiple_choice", "Checkboxes"
