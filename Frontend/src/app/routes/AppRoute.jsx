@@ -22,6 +22,7 @@ import CreatePost from "../../features/posts/ui/components/CreatePost";
 import SearchPage from "../../features/posts/ui/page/SearchPage";
 import PostDetail from "../../features/posts/ui/page/PostDetail";
 import GovernmentConsole from "../../features/government/ui/GovernmentConsole";
+import OrganizationVerification from "../../features/organizations/ui/OrganizationVerification";
 import PublicProfile from "../../features/dashboard/ui/pages/PublicProfile";
 
 const AppRoute = () => {
@@ -114,6 +115,10 @@ const AppRoute = () => {
           {
             path: "government",
             element: <GovernmentConsole />,
+          },
+          {
+            path: "organization-verification",
+            element: <OrganizationVerification />,
           },
           {
             path: "users/:userId",
