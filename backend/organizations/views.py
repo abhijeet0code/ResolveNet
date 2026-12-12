@@ -167,7 +167,6 @@ class OrganizationApplicationSubmitView(APIView):
             Profile.Occupation.GOVERNMENT_OFFICIAL,
             Profile.Occupation.WORKING_PROFESSIONAL,
             Profile.Occupation.PRIVATE_SECTOR,
-            Profile.Occupation.SELF_EMPLOYED,
         }
         if not profile or profile.occupation not in eligible_occupations:
             raise PermissionDenied(
