@@ -634,6 +634,9 @@ class OrganizationFormCollectionView(APIView):
             "organization_type": item.organization.organization_type,
             "questions": [_serialize_question(q) for q in item.questions.all()],
             "created_at": item.created_at,
+            "closes_at": item.closes_at,
+            "max_responses": item.max_responses,
+            "response_count": item.responses.count(),
         } for item in forms])
 
     def post(self, request):
@@ -650,10 +653,40 @@ class OrganizationFormCollectionView(APIView):
             raise ValidationError({"title": "A title is required (maximum 180 characters); description is limited to 2,000 characters."})
         if visibility not in OrganizationForm.Visibility.values:
             raise ValidationError({"visibility": "Choose public or private analytics."})
+        max_responses = request.data.get("max_responses")
+        if max_responses in ("", None):
+            max_responses = None
+        else:
+            try:
+                max_responses = int(max_responses)
+            except (TypeError, ValueError):
+                raise ValidationError({"max_responses": "Enter a positive whole-number response limit."})
+            if max_responses < 1 or max_responses > 1000000:
+                raise ValidationError({"max_responses": "Response limit must be between 1 and 1,000,000."})
+        retention_days = request.data.get("response_retention_days", 365)
+        try:
+            retention_days = int(retention_days)
+        except (TypeError, ValueError):
+            raise ValidationError({"response_retention_days": "Choose a retention period from 30 to 3650 days."})
+        if not 30 <= retention_days <= 3650:
+            raise ValidationError({"response_retention_days": "Choose a retention period from 30 to 3650 days."})
+        confirmation_message = str(request.data.get("confirmation_message", "Thank you. Your response has been submitted.")).strip()
+        if len(confirmation_message) > 500:
+            raise ValidationError({"confirmation_message": "Confirmation message is limited to 500 characters."})
+        closes_at_value = request.data.get("closes_at")
+        closes_at = dateparse.parse_datetime(str(closes_at_value)) if closes_at_value else None
+        if closes_at_value and not closes_at:
+            raise ValidationError({"closes_at": "Enter a valid ISO date and time."})
+        if closes_at and timezone.is_naive(closes_at):
+            closes_at = timezone.make_aware(closes_at, timezone.get_current_timezone())
+        if closes_at and closes_at <= timezone.now():
+            raise ValidationError({"closes_at": "The closing date must be in the future."})
         with transaction.atomic():
             form = OrganizationForm.objects.create(
                 organization=membership.organization, created_by=request.user,
                 title=title, description=description, visibility=visibility,
+                max_responses=max_responses, response_retention_days=retention_days,
+                confirmation_message=confirmation_message, closes_at=closes_at,
             )
             _replace_questions(form, request.data.get("questions"))
             _audit(request, "organization.form_created", form, {"organization_id": str(membership.organization_id)})
@@ -678,6 +711,11 @@ class OrganizationFormDetailView(APIView):
             "visibility": form.visibility, "status": form.status,
             "organization_id": str(form.organization_id), "organization_name": form.organization.display_name,
             "questions": [_serialize_question(q) for q in form.questions.all()],
+            "closes_at": form.closes_at,
+            "max_responses": form.max_responses,
+            "response_count": form.responses.count(),
+            "confirmation_message": form.confirmation_message,
+            "response_retention_days": form.response_retention_days,
         })
 
     def patch(self, request, form_id):
@@ -703,6 +741,39 @@ class OrganizationFormDetailView(APIView):
                 form.status = request.data["status"]
             if "questions" in request.data:
                 _replace_questions(form, request.data["questions"])
+            if "max_responses" in request.data:
+                raw_limit = request.data["max_responses"]
+                if raw_limit in ("", None):
+                    form.max_responses = None
+                else:
+                    try:
+                        form.max_responses = int(raw_limit)
+                    except (TypeError, ValueError):
+                        raise ValidationError({"max_responses": "Enter a positive whole-number response limit."})
+                    if not 1 <= form.max_responses <= 1000000 or form.max_responses < form.responses.count():
+                        raise ValidationError({"max_responses": "The limit must be between 1 and 1,000,000 and cannot be below the current response count."})
+            if "confirmation_message" in request.data:
+                message = str(request.data["confirmation_message"]).strip()
+                if len(message) > 500:
+                    raise ValidationError({"confirmation_message": "Confirmation message is limited to 500 characters."})
+                form.confirmation_message = message
+            if "response_retention_days" in request.data:
+                try:
+                    form.response_retention_days = int(request.data["response_retention_days"])
+                except (TypeError, ValueError):
+                    raise ValidationError({"response_retention_days": "Choose a retention period from 30 to 3650 days."})
+                if not 30 <= form.response_retention_days <= 3650:
+                    raise ValidationError({"response_retention_days": "Choose a retention period from 30 to 3650 days."})
+            if "closes_at" in request.data:
+                raw_close = request.data["closes_at"]
+                closes_at = dateparse.parse_datetime(str(raw_close)) if raw_close else None
+                if raw_close and not closes_at:
+                    raise ValidationError({"closes_at": "Enter a valid ISO date and time."})
+                if closes_at and timezone.is_naive(closes_at):
+                    closes_at = timezone.make_aware(closes_at, timezone.get_current_timezone())
+                if closes_at and closes_at <= timezone.now():
+                    raise ValidationError({"closes_at": "The closing date must be in the future."})
+                form.closes_at = closes_at
             form.save()
             _audit(request, "organization.form_updated", form, {"status": form.status, "visibility": form.visibility})
         return Response({"id": str(form.id), "status": form.status, "visibility": form.visibility})
@@ -724,21 +795,37 @@ class AnonymousOrganizationFormSubmissionView(APIView):
     throttle_classes = [AnonymousFormSubmissionThrottle]
 
     def post(self, request, form_id):
-        form = get_object_or_404(
-            OrganizationForm.objects.prefetch_related("questions"),
-            pk=form_id,
-            status=OrganizationForm.Status.PUBLISHED,
-            allow_submissions=True,
-            organization__is_verified=True,
-            organization__is_active=True,
-        )
-        if form.closes_at and form.closes_at <= timezone.now():
-            raise ValidationError({"detail": "This form is no longer accepting responses."})
-        answers = _validate_answers(form, request.data.get("answers"))
-        # Deliberately do not persist request.user, account ID, email, IP address,
-        # user agent, cookies or a respondent fingerprint in this response record.
-        AnonymousFormResponse.objects.create(form=form, answers=answers)
-        return Response({"submitted": True}, status=status.HTTP_201_CREATED)
+        with transaction.atomic():
+            form = get_object_or_404(
+                OrganizationForm.objects.select_for_update().prefetch_related("questions"),
+                pk=form_id,
+                status=OrganizationForm.Status.PUBLISHED,
+                allow_submissions=True,
+                organization__is_verified=True,
+                organization__is_active=True,
+            )
+            if form.closes_at and form.closes_at <= timezone.now():
+                raise ValidationError({"detail": "This form is no longer accepting responses."})
+            if form.max_responses is not None and form.responses.count() >= form.max_responses:
+                form.allow_submissions = False
+                form.status = OrganizationForm.Status.CLOSED
+                form.save(update_fields=["allow_submissions", "status", "updated_at"])
+                raise ValidationError({"detail": "This form has reached its response limit and is closed."})
+            answers = _validate_answers(form, request.data.get("answers"))
+            # Anonymous response rows deliberately contain no user/account ID,
+            # respondent email, IP, user agent, cookie, or fingerprint.
+            AnonymousFormResponse.objects.create(form=form, answers=answers)
+            remaining = None if form.max_responses is None else max(form.max_responses - form.responses.count(), 0)
+            if remaining == 0:
+                form.allow_submissions = False
+                form.status = OrganizationForm.Status.CLOSED
+                form.save(update_fields=["allow_submissions", "status", "updated_at"])
+        return Response({
+            "submitted": True,
+            "confirmation_message": form.confirmation_message,
+            "remaining_responses": remaining,
+        }, status=status.HTTP_201_CREATED)
+
 
 
 class OrganizationFormAnalyticsView(APIView):
