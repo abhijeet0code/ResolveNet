@@ -41,6 +41,7 @@ class Migration(migrations.Migration):
             field=models.CharField(
                 choices=[
                     ("short_text", "Short answer"),
+                    ("name", "Name"),
                     ("long_text", "Paragraph"),
                     ("single_choice", "Multiple choice"),
                     ("multiple_choice", "Checkboxes"),
