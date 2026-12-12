@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
@@ -169,6 +170,9 @@ class OrganizationPrivateDocumentTests(TestCase):
 
 class OrganizationApplicationToVerifiedWorkspaceTests(TestCase):
     def setUp(self):
+        # Each test must start with an isolated throttle window; otherwise
+        # previous API tests sharing the test client IP can consume this test's quota.
+        cache.clear()
         self.factory = APIRequestFactory()
         self.applicant = User.objects.create_user(
             username="principal@example.edu",
