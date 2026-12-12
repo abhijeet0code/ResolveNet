@@ -29,7 +29,7 @@ ALLOWED_TYPES = {
     "image/png": (".png", bytes([137, 80, 78, 71, 13, 10, 26, 10]),
     ),
 }
-ORG_TYPES = {choice for choice, _ in Organization.Type.choices}
+ORG_TYPES = {Organization.Type.COLLEGE, Organization.Type.UNIVERSITY, Organization.Type.INDUSTRY}
 
 
 class OrganizationApplicationThrottle(ScopedRateThrottle):
@@ -80,7 +80,7 @@ def _validate_application(data):
     errors = {}
     organization_type = str(data.get("organization_type", "")).strip().lower()
     if organization_type not in ORG_TYPES:
-        errors["organization_type"] = "Choose government, college, university or industry."
+        errors["organization_type"] = "Government departments use the existing government verification workflow. Choose college, university or industry."
 
     fields = {
         "legal_name": (200, 3), "display_name": (200, 2),
