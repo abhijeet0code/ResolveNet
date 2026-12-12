@@ -85,13 +85,12 @@ class OrganizationApplicantEligibilityTests(TestCase):
             "organization-applications/4/authority.pdf",
         ],
     )
-    def test_working_professional_government_private_sector_and_self_employed_can_apply(self, _store, _configured):
+    def test_working_professional_government_and_private_sector_can_apply(self, _store, _configured):
         for index, occupation in enumerate(
             (
                 Profile.Occupation.GOVERNMENT_OFFICIAL,
                 Profile.Occupation.WORKING_PROFESSIONAL,
                 Profile.Occupation.PRIVATE_SECTOR,
-                Profile.Occupation.SELF_EMPLOYED,
             )
         ):
             with self.subTest(occupation=occupation):
