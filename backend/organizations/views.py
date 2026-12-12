@@ -473,9 +473,18 @@ def _validate_question_payload(raw, position):
 def _replace_questions(form, raw_questions):
     if not isinstance(raw_questions, list) or not 1 <= len(raw_questions) <= MAX_QUESTIONS:
         raise ValidationError({"questions": f"Add between 1 and {MAX_QUESTIONS} questions or content blocks."})
+    validated = [_validate_question_payload(item, index) for index, item in enumerate(raw_questions)]
+    for item in validated:
+        condition = item.get("show_if") or {}
+        if not condition:
+            continue
+        parent = validated[condition["question_position"]]
+        if parent["question_type"] in (OrganizationFormQuestion.Type.DESCRIPTION, OrganizationFormQuestion.Type.BULLET_LIST):
+            raise ValidationError({"questions": "Conditional display must depend on an answerable earlier question."})
+        if condition["operator"] == "equals" and parent["question_type"] in CHOICE_TYPES and condition["value"] not in parent["options"]:
+            raise ValidationError({"questions": "The conditional value must match an option on the earlier choice question."})
     if form.responses.exists():
         raise ValidationError({"questions": "Question structure is locked after the first response so existing anonymous answers cannot be detached from their questions. Edit form details or create a new version instead."})
-    validated = [_validate_question_payload(item, index) for index, item in enumerate(raw_questions)]
     form.questions.all().delete()
     OrganizationFormQuestion.objects.bulk_create([
         OrganizationFormQuestion(form=form, **item) for item in validated
@@ -658,7 +667,7 @@ class OrganizationFormCollectionView(APIView):
             "created_at": item.created_at,
             "closes_at": item.closes_at,
             "max_responses": item.max_responses,
-            "response_count": item.responses.count(),
+            "response_count": item.responses.count() if organization_id else None,
         } for item in forms])
 
     def post(self, request):
@@ -735,9 +744,7 @@ class OrganizationFormDetailView(APIView):
             "questions": [_serialize_question(q) for q in form.questions.all()],
             "closes_at": form.closes_at,
             "max_responses": form.max_responses,
-            "response_count": form.responses.count(),
             "confirmation_message": form.confirmation_message,
-            "response_retention_days": form.response_retention_days,
         })
 
     def patch(self, request, form_id):
