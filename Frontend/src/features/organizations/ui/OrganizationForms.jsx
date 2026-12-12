@@ -94,6 +94,7 @@ export default function OrganizationForms() {
   const [analytics, setAnalytics] = useState(null);
   const [responses, setResponses] = useState([]);
   const [answers, setAnswers] = useState({});
+  const [previewAnswers, setPreviewAnswers] = useState({});
   const [settings, setSettings] = useState(initialSettings);
   const [questions, setQuestions] = useState([initialQuestion()]);
   const [editingFormId, setEditingFormId] = useState(null);
@@ -381,7 +382,7 @@ export default function OrganizationForms() {
 
           {tab === "create" && organization && (
             <form onSubmit={saveForm} className="space-y-5 rounded-xl border border-border bg-surface p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-text-primary">{editingFormId ? "Edit feedback form" : "Create a feedback form"}</h2><p className="mt-1 text-xs text-text-muted">Create a draft, preview it, then publish when ready.</p></div><button type="button" onClick={() => setPreview((value) => !value)} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-text-secondary"><Eye size={15}/>{preview ? "Back to editor" : "Preview form"}</button></div>
+              <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-text-primary">{editingFormId ? "Edit feedback form" : "Create a feedback form"}</h2><p className="mt-1 text-xs text-text-muted">Create a draft, preview it, then publish when ready.</p></div><button type="button" onClick={() => { setPreviewAnswers({}); setPreview((value) => !value); }} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-text-secondary"><Eye size={15}/>{preview ? "Back to editor" : "Preview form"}</button></div>
               <label className="block"><span className="mb-1 block text-sm font-medium text-text-secondary">Form title</span><input required maxLength={180} value={settings.title} onChange={(event) => updateSettings("title", event.target.value)} className={inputClass}/></label>
               <label className="block"><span className="mb-1 block text-sm font-medium text-text-secondary">Description / instructions</span><textarea maxLength={2000} rows={3} value={settings.description} onChange={(event) => updateSettings("description", event.target.value)} className={inputClass}/></label>
               {!preview && <>
@@ -394,7 +395,10 @@ export default function OrganizationForms() {
                 <label className="block"><span className="mb-1 block text-sm font-medium text-text-secondary">Confirmation message</span><textarea maxLength={500} rows={2} value={settings.confirmation_message} onChange={(event) => updateSettings("confirmation_message", event.target.value)} className={inputClass}/></label>
               </>}
               {preview ? (
-                <div className="space-y-4 rounded-lg border border-border bg-background p-5"><div><h3 className="text-lg font-semibold text-text-primary">{settings.title || "Untitled form"}</h3><p className="mt-1 whitespace-pre-wrap text-sm text-text-secondary">{settings.description}</p><p className="mt-3 text-xs text-success">Anonymous submission · Preview only, no response will be stored.</p></div>{questions.map((question, index) => <div key={index}><QuestionField question={{ ...toQuestionPayload(question), id: `preview-${index}` }} preview/></div>)}</div>
+                <div className="space-y-4 rounded-lg border border-border bg-background p-5">
+                  <div><h3 className="text-lg font-semibold text-text-primary">{settings.title || "Untitled form"}</h3><p className="mt-1 whitespace-pre-wrap text-sm text-text-secondary">{settings.description}</p><p className="mt-3 text-xs text-success">Interactive preview · No response will be stored.</p></div>
+                  {questions.map((question, index) => isQuestionVisible(question, questions, previewAnswers) && <QuestionField key={index} question={{ ...toQuestionPayload(question), id: "preview-" + index }} answer={previewAnswers["preview-" + index]} onChange={(id, value) => setPreviewAnswers((current) => ({ ...current, [id]: value }))}/>)}
+                </div>
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-medium text-text-primary">Questions and content</h3><p className="text-xs text-text-muted">{questions.length}/50 items · drag-free ordering controls</p></div></div>
