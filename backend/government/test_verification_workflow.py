@@ -222,9 +222,12 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertEqual(application.status, GovernmentVerificationRequest.Status.PENDING)
         self.assertFalse(DepartmentMembership.objects.filter(user=self.applicant).exists())
 
-    def test_unauthenticated_user_cannot_read_public_profile(self):
+    def test_unauthenticated_user_can_read_public_profile_without_sensitive_fields(self):
         response = self.client.get(f"/api/auth/profiles/{self.applicant.pk}/")
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["id"], self.applicant.pk)
+        self.assertNotIn("email", response.data)
+        self.assertNotIn("phone", response.data)
 
     def test_anonymous_user_cannot_submit_application(self):
         response = self.client.post(
