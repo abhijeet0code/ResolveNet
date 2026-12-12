@@ -127,7 +127,9 @@ export default function OrganizationForms() {
     try {
       const [summary, raw] = await Promise.all([
         axiosInstance.get(`/api/organizations/forms/${form.id}/analytics/`),
-        organization ? axiosInstance.get(`/api/organizations/forms/${form.id}/responses/`) : Promise.resolve({ data: [] }),
+        organizations.some((item) => item.id === form.organization_id)
+          ? axiosInstance.get(`/api/organizations/forms/${form.id}/responses/`)
+          : Promise.resolve({ data: [] }),
       ]);
       setAnalytics(summary.data); setResponses(raw.data); setTab("analytics");
     } catch (requestError) { setError(getError(requestError)); }
