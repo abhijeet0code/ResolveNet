@@ -156,6 +156,7 @@ REST_FRAMEWORK = {
         "government_application_ip": "10/day",
         "organization_application": "2/day",
         "organization_application_ip": "8/day",
+        "organization_form_submission": "5/hour",
     },
 }
 
