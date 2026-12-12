@@ -28,7 +28,7 @@ const AdminPanel = ({ suggestion, onSaved }) => {
     setStart(suggestion?.approx_start ?? "");
     setEnd(suggestion?.approx_end ?? "");
     setMessage({ type: "", text: "" });
-  }, [suggestion?.id]);
+  }, [suggestion?.id, suggestion?.approx_budget, suggestion?.approx_start, suggestion?.approx_end]);
 
   const handleSave = async () => {
     if (!suggestion || saving) return;
