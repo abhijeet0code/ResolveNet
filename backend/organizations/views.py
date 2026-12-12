@@ -495,18 +495,19 @@ class MyOrganizationView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        membership = OrganizationMembership.objects.filter(
+        memberships = OrganizationMembership.objects.filter(
             user=request.user, is_active=True, organization__is_verified=True, organization__is_active=True
-        ).select_related("organization").first()
-        if not membership:
-            return Response({"organization": None})
-        organization = membership.organization
+        ).select_related("organization").order_by("-is_primary_contact", "organization__display_name")
+        organizations = [{
+            "id": str(item.organization_id),
+            "display_name": item.organization.display_name,
+            "organization_type": item.organization.organization_type,
+            "designation": item.designation,
+            "is_primary_contact": item.is_primary_contact,
+        } for item in memberships]
         return Response({
-            "organization": {
-                "id": str(organization.id), "display_name": organization.display_name,
-                "organization_type": organization.organization_type, "designation": membership.designation,
-                "is_primary_contact": membership.is_primary_contact,
-            }
+            "organization": organizations[0] if organizations else None,
+            "organizations": organizations,
         })
 
 
