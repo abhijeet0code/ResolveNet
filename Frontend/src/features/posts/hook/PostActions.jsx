@@ -57,7 +57,7 @@ const PostActions = ({ post, postId, initialLiked, initialLikesCount, initialSav
 
   return (
     <div>
-      <div className="flex items-center gap-4 px-4 pt-5 pb-1 h-7">
+      <div className="flex min-h-10 items-center gap-4 px-4 pt-5 pb-2">
         <button onClick={toggleLike} className="flex items-center gap-1.5">
           <PulseHeart
           defaultLiked={liked}
@@ -114,7 +114,7 @@ const PostActions = ({ post, postId, initialLiked, initialLikesCount, initialSav
         </button>
       </div>
 
-      <div className="px-4 pt-3 space-y-2">
+      <div className="px-4 pb-3 pt-1">
         <GovernmentCollaborationBadges items={governmentCollaborations} />
         <GovernmentCollaborateButton post={post} onCompleted={(item) => setGovernmentCollaborations((items) => [...items, item])} />
       </div>
