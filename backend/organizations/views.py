@@ -438,7 +438,7 @@ def _validate_question_payload(raw, position):
                 raise ValidationError({"questions": f"{key} must be a finite number within the supported range."})
     if Decimal(cleaned_validation.get("min_value", "-1000000000")) > Decimal(cleaned_validation.get("max_value", "1000000000")):
         raise ValidationError({"questions": "Minimum numeric value cannot exceed maximum numeric value."})
-    if cleaned_validation and question_type not in (OrganizationFormQuestion.Type.SHORT_TEXT, OrganizationFormQuestion.Type.LONG_TEXT, OrganizationFormQuestion.Type.NUMBER):
+    if cleaned_validation and question_type not in (OrganizationFormQuestion.Type.SHORT_TEXT, OrganizationFormQuestion.Type.LONG_TEXT, OrganizationFormQuestion.Type.NAME, OrganizationFormQuestion.Type.NUMBER):
         raise ValidationError({"questions": "Length rules apply to text questions and numeric rules apply to number questions."})
 
     show_if = raw.get("show_if", {})
@@ -461,7 +461,7 @@ def _validate_question_payload(raw, position):
         "help_text": help_text,
         "question_type": question_type,
         "options": options,
-        "is_required": is_required if question_type not in (OrganizationFormQuestion.Type.DESCRIPTION, OrganizationFormQuestion.Type.BULLET_LIST, OrganizationFormQuestion.Type.EMAIL) else False,
+        "is_required": is_required if question_type not in (OrganizationFormQuestion.Type.DESCRIPTION, OrganizationFormQuestion.Type.BULLET_LIST, OrganizationFormQuestion.Type.EMAIL, OrganizationFormQuestion.Type.NAME) else False,
         "position": position,
         "rating_min": rating_min,
         "rating_max": rating_max,
@@ -540,8 +540,8 @@ def _validate_answers(form, raw_answers):
             continue
 
         rules = question.validation or {}
-        if kind in (OrganizationFormQuestion.Type.SHORT_TEXT, OrganizationFormQuestion.Type.LONG_TEXT):
-            maximum = min(rules.get("max_length", 1000 if kind == OrganizationFormQuestion.Type.SHORT_TEXT else 5000), 1000 if kind == OrganizationFormQuestion.Type.SHORT_TEXT else 5000)
+        if kind in (OrganizationFormQuestion.Type.SHORT_TEXT, OrganizationFormQuestion.Type.LONG_TEXT, OrganizationFormQuestion.Type.NAME):
+            maximum = min(rules.get("max_length", 200 if kind == OrganizationFormQuestion.Type.NAME else 1000 if kind == OrganizationFormQuestion.Type.SHORT_TEXT else 5000), 200 if kind == OrganizationFormQuestion.Type.NAME else 1000 if kind == OrganizationFormQuestion.Type.SHORT_TEXT else 5000)
             if not isinstance(value, str) or len(value.strip()) > maximum or len(value.strip()) < rules.get("min_length", 0):
                 raise ValidationError({"answers": f'"{question.prompt}" does not meet the configured text length limits.'})
             value = value.strip()
