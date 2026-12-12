@@ -137,6 +137,8 @@ def _validate_application(data):
         "university": ("recognition_authority", "recognition_reference"),
         "industry": ("business_identifier_type", "business_identifier"),
     }
+    if organization_type == "industry" and verification_data.get("business_identifier_type") not in {"CIN", "LLPIN", "GSTIN", "OTHER_REGISTERED_ID"}:
+        errors["verification_data.business_identifier_type"] = "Choose CIN, LLPIN, GSTIN or another registered identifier."
     if organization_type in required_evidence:
         for key in required_evidence[organization_type]:
             value = str(verification_data.get(key, "")).strip()
@@ -224,8 +226,9 @@ class AdminOrganizationVerificationQueueView(APIView):
     def get(self, request):
         state = request.query_params.get("status", "pending")
         qs = OrganizationVerificationRequest.objects.select_related("applicant").order_by("created_at")
-        if state in OrganizationVerificationRequest.Status.values:
-            qs = qs.filter(status=state)
+        if state not in OrganizationVerificationRequest.Status.values:
+            raise ValidationError({"status": "Choose pending, approved, rejected or withdrawn."})
+        qs = qs.filter(status=state)
         results = []
         for item in qs:
             documents = {}
@@ -276,7 +279,7 @@ class AdminOrganizationVerificationDecisionView(APIView):
                 parsed = urlparse(item.official_website) if item.official_website else None
                 domain = (parsed.hostname or "").lower().removeprefix("www.") if parsed else ""
                 organization = Organization.objects.create(
-                    organization_type=item.organization_type, legal_name=item.legal_name,
+                    organization_type=item.organization_type, is_verified=True, legal_name=item.legal_name,
                     display_name=item.display_name, registration_number=item.registration_number,
                     official_website=item.official_website, official_email_domain=domain,
                     address=item.address, city=item.city, state=item.state, country=item.country,
