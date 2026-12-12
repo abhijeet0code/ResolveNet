@@ -737,15 +737,19 @@ class OrganizationFormDetailView(APIView):
         member = _organization_membership(request.user, form.organization_id)
         if form.status != OrganizationForm.Status.PUBLISHED and not member:
             raise PermissionDenied("This form is not publicly available.")
-        return Response({
+        data = {
             "id": str(form.id), "title": form.title, "description": form.description,
             "visibility": form.visibility, "status": form.status,
             "organization_id": str(form.organization_id), "organization_name": form.organization.display_name,
             "questions": [_serialize_question(q) for q in form.questions.all()],
             "closes_at": form.closes_at,
-            "max_responses": form.max_responses,
             "confirmation_message": form.confirmation_message,
-        })
+        }
+        if member:
+            data["max_responses"] = form.max_responses
+            data["response_count"] = form.responses.count()
+            data["response_retention_days"] = form.response_retention_days
+        return Response(data)
 
     def patch(self, request, form_id):
         with transaction.atomic():
