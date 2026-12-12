@@ -31,9 +31,12 @@ function getError(error) {
 
 function toQuestionPayload(question) {
   const { options_text, validation, ...rest } = question;
-  const rules = Object.fromEntries(Object.entries(validation || {}).filter(([, value]) => value !== "" && value !== null));
+  const rules = Object.fromEntries(Object.entries(validation || {})
+    .filter(([, value]) => value !== "" && value !== null)
+    .map(([key, value]) => [key, key.endsWith("_length") ? Number.parseInt(value, 10) : String(value)]));
   return {
     ...rest,
+    is_required: question.question_type === "email" ? false : rest.is_required,
     options: choiceTypes.includes(question.question_type) || question.question_type === "bullet_list"
       ? options_text.split("\n").map((value) => value.trim()).filter(Boolean)
       : [],
