@@ -143,7 +143,17 @@ export default function OrganizationForms() {
     if (questions.length >= 50) return;
     setQuestions((items) => [...items, { ...initialQuestion(), question_type: type }]);
   };
-  const removeQuestion = (index) => setQuestions((items) => items.filter((_, i) => i !== index));
+  const removeQuestion = (index) => setQuestions((items) => {
+    const next = items.filter((_, i) => i !== index);
+    return next.map((item, newIndex) => {
+      const parent = item.show_if?.question_position;
+      if (!Number.isInteger(parent)) return item;
+      if (parent === index) return { ...item, show_if: {} };
+      const mappedParent = parent > index ? parent - 1 : parent;
+      if (mappedParent >= newIndex) return { ...item, show_if: {} };
+      return { ...item, show_if: { ...item.show_if, question_position: mappedParent } };
+    });
+  });
   const duplicateQuestion = (index) => {
     if (questions.length >= 50) return;
     const copy = { ...questions[index], id: undefined, show_if: {}, validation: { ...questions[index].validation } };
