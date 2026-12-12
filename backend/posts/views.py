@@ -582,8 +582,13 @@ class PostDetailView(generics.RetrieveAPIView):
     lookup_url_kwarg = "post_id"
 
     def get_queryset(self):
+        # Drafts are private to their author even when someone guesses the UUID.
         return (
-            Post.objects.exclude(status=Post.Status.REMOVED)
+            Post.objects.filter(
+                Q(status__in=(Post.Status.PUBLISHED, Post.Status.RESOLVED))
+                | Q(author=self.request.user)
+            )
+            .exclude(status=Post.Status.REMOVED)
             .select_related("author__profile")
             .prefetch_related("media")
         )
