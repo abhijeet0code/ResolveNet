@@ -708,4 +708,4 @@ class OrganizationFormResponsesView(APIView):
         if not _organization_membership(request.user, form.organization_id):
             raise PermissionDenied("Only representatives of this organization can inspect anonymous responses.")
         responses = form.responses.all()[:500]
-        return Response([{"submitted_at": item.submitted_at, "answers": item.answers} for item in responses])
+        return Response([{"answers": item.answers} for item in responses])
