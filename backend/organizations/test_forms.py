@@ -326,3 +326,36 @@ class OrganizationFormsPrivacyTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data[0]["response_count"], None)
 
+
+
+    def test_all_verified_organization_types_can_create_forms(self):
+        user = User.objects.create_user(username="multi-org-representative", password="test-password")
+        for organization_type in (
+            Organization.Type.GOVERNMENT,
+            Organization.Type.COLLEGE,
+            Organization.Type.UNIVERSITY,
+            Organization.Type.INDUSTRY,
+        ):
+            organization = Organization.objects.create(
+                organization_type=organization_type,
+                legal_name=f"{organization_type} legal entity",
+                display_name=f"{organization_type.title()} workspace",
+                address="1 Verified Road",
+                city="Gorakhpur",
+                state="Uttar Pradesh",
+                verified_at=timezone.now(),
+                is_verified=True,
+            )
+            OrganizationMembership.objects.create(
+                organization=organization,
+                user=user,
+                designation="Authorized representative",
+            )
+            request = self.factory.post("/api/organizations/forms/", {
+                "organization_id": str(organization.pk),
+                "title": f"{organization_type.title()} feedback",
+                "questions": [{"prompt": "Your feedback", "question_type": "long_text"}],
+            }, format="json")
+            force_authenticate(request, user=user)
+            response = OrganizationFormCollectionView.as_view()(request)
+            self.assertEqual(response.status_code, 201, organization_type)
