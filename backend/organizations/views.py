@@ -165,13 +165,14 @@ class OrganizationApplicationSubmitView(APIView):
         profile = Profile.objects.filter(user=request.user).only("occupation").first()
         eligible_occupations = {
             Profile.Occupation.GOVERNMENT_OFFICIAL,
+            Profile.Occupation.WORKING_PROFESSIONAL,
             Profile.Occupation.PRIVATE_SECTOR,
             Profile.Occupation.SELF_EMPLOYED,
         }
         if not profile or profile.occupation not in eligible_occupations:
             raise PermissionDenied(
-                "Organization verification is available only to government officials, "
-                "private-sector employees and self-employed working professionals."
+                "Organization verification is available only to working professionals, "
+                "government officials and private-sector employees."
             )
         if not has_configured_superadmin():
             return Response(
