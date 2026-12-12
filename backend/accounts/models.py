@@ -59,3 +59,15 @@ class Profile(models.Model):
 # Profile embeddings are intentionally not generated in save signals. Loading the
 # transformer model synchronously made profile writes take several seconds on
 # small servers. Generate embeddings in a dedicated offline/queued worker only.
+
+
+class RevokedJWT(models.Model):
+    """Stores revoked first-party JWT IDs until their natural expiry."""
+
+    jti = models.CharField(max_length=36, unique=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="revoked_jwts")
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["expires_at"], name="accounts_re_expires_9f0a4b_idx")]
