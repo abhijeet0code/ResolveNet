@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Count, F, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -57,10 +57,27 @@ class PostListView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        user = self.request.user
         return (
             Post.objects.filter(status=Post.Status.PUBLISHED)
             .select_related("author__profile")
-            .prefetch_related("media")
+            .prefetch_related(
+                "media",
+                "author__government_memberships__department",
+                "department_assignments__department",
+                "government_collaborations__department",
+            )
+            .annotate(
+                feed_likes_count=Count("likes", distinct=True),
+                feed_comments_count=Count("comments", distinct=True),
+                feed_suggestions_count=Count(
+                    "suggestions",
+                    filter=Q(suggestions__parent__isnull=True),
+                    distinct=True,
+                ),
+                feed_is_liked=Exists(Like.objects.filter(post_id=OuterRef("pk"), user=user)),
+                feed_is_saved=Exists(SavedPost.objects.filter(post_id=OuterRef("pk"), user=user)),
+            )
         )
 
 
