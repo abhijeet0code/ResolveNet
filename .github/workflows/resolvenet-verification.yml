@@ -35,7 +35,7 @@ jobs:
       run:
         working-directory: backend
     env:
-      SECRET_KEY: ci-only-secret-key-not-for-production
+      SECRET_KEY: ci-test-only-secret-key-8f3d9a2c7b4e6d1f0a5c8e2b9d4f7a1c6e3b0d5f8a2c9e4b7d1f6a3c8e5b0d2f
       DEBUG: "True"
       ALLOWED_HOSTS: localhost,127.0.0.1
       DB_NAME: resolvenet
@@ -66,7 +66,7 @@ jobs:
       - name: Check production security settings
         env:
           DEBUG: "False"
-        run: python manage.py check --deploy
+        run: python manage.py check --deploy --fail-level WARNING
       - name: Static security analysis (Bandit)
         run: bandit -r accounts government organizations feedback_main -ll -ii
       - name: Check migration consistency
