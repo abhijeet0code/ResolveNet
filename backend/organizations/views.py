@@ -461,7 +461,7 @@ def _validate_question_payload(raw, position):
         "help_text": help_text,
         "question_type": question_type,
         "options": options,
-        "is_required": is_required if question_type not in (OrganizationFormQuestion.Type.DESCRIPTION, OrganizationFormQuestion.Type.BULLET_LIST) else False,
+        "is_required": is_required if question_type not in (OrganizationFormQuestion.Type.DESCRIPTION, OrganizationFormQuestion.Type.BULLET_LIST, OrganizationFormQuestion.Type.EMAIL) else False,
         "position": position,
         "rating_min": rating_min,
         "rating_max": rating_max,
@@ -601,6 +601,28 @@ class MyOrganizationView(APIView):
             "organization": organizations[0] if organizations else None,
             "organizations": organizations,
         })
+
+
+
+class OrganizationPublicProfileView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, user_id):
+        memberships = OrganizationMembership.objects.filter(
+            user_id=user_id,
+            is_active=True,
+            organization__is_verified=True,
+            organization__is_active=True,
+        ).select_related("organization").order_by("-is_primary_contact", "organization__display_name")
+        return Response([{
+            "id": str(item.organization_id),
+            "organization_type": item.organization.organization_type,
+            "display_name": item.organization.display_name,
+            "designation": item.designation,
+            "city": item.organization.city,
+            "state": item.organization.state,
+            "official_website": item.organization.official_website,
+        } for item in memberships])
 
 
 class OrganizationFormCollectionView(APIView):
