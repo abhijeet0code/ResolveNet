@@ -4,7 +4,8 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, F, IntegerField, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -68,12 +69,27 @@ class PostListView(generics.ListAPIView):
                 "government_collaborations__department",
             )
             .annotate(
-                feed_likes_count=Count("likes", distinct=True),
-                feed_comments_count=Count("comments", distinct=True),
-                feed_suggestions_count=Count(
-                    "suggestions",
-                    filter=Q(suggestions__parent__isnull=True),
-                    distinct=True,
+                feed_likes_count=Coalesce(
+                    Subquery(
+                        Like.objects.filter(post_id=OuterRef("pk"))
+                        .order_by().values("post_id")
+                        .annotate(total=Count("pk")).values("total")[:1]
+                    ), 0, output_field=IntegerField()
+                ),
+                feed_comments_count=Coalesce(
+                    Subquery(
+                        Comment.objects.filter(post_id=OuterRef("pk"))
+                        .order_by().values("post_id")
+                        .annotate(total=Count("pk")).values("total")[:1]
+                    ), 0, output_field=IntegerField()
+                ),
+                feed_suggestions_count=Coalesce(
+                    Subquery(
+                        Suggestion.objects.filter(
+                            post_id=OuterRef("pk"), parent__isnull=True
+                        ).order_by().values("post_id")
+                        .annotate(total=Count("pk")).values("total")[:1]
+                    ), 0, output_field=IntegerField()
                 ),
                 feed_is_liked=Exists(Like.objects.filter(post_id=OuterRef("pk"), user=user)),
                 feed_is_saved=Exists(SavedPost.objects.filter(post_id=OuterRef("pk"), user=user)),
