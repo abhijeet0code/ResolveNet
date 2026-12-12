@@ -148,6 +148,10 @@ ENABLE_SEMANTIC_SEARCH = config("ENABLE_SEMANTIC_SEARCH", default=False, cast=bo
 # Fail closed: every API view requires a valid Bearer JWT unless it explicitly
 # opts into AllowAny (the registration and login endpoints only).
 REST_FRAMEWORK = {
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "accounts.jwt_authentication.ResolveNetJWTAuthentication",
     ],
@@ -155,7 +159,8 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "30/hour",
+        "anon": "60/hour",
+        "user": "1200/hour",
         "government_application": "3/day",
         "government_application_ip": "10/day",
         "organization_application": "2/day",
@@ -167,6 +172,11 @@ REST_FRAMEWORK = {
 CORS_ALLOWED_ORIGINS = [origin.strip() for origin in config('CORS_ALLOWED_ORIGINS', default='http://localhost:5173,http://127.0.0.1:5173').split(',') if origin.strip()]
 
 CORS_ALLOW_CREDENTIALS = True
+
+# Bound request parsing to reduce memory-exhaustion risk on small deployments.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 2000
 
 
 # Password validation
