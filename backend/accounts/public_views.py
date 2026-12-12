@@ -17,7 +17,7 @@ User = get_user_model()
 class PublicProfileView(APIView):
     """Read-only public profile; never exposes email, phone or editable fields."""
     authentication_classes = [ResolveNetJWTAuthentication]
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
     def get(self, request, user_id):
         user = get_object_or_404(User.objects.filter(is_active=True), pk=user_id)
