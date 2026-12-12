@@ -204,6 +204,27 @@ class OrganizationApplicationToVerifiedWorkspaceTests(TestCase):
                 self.assertEqual(response.status_code, 403)
 
     @patch("organizations.views.has_configured_superadmin", return_value=True)
+    def test_allowed_occupations_pass_the_occupation_gate(self, _configured):
+        for occupation in (
+            Profile.Occupation.WORKING_PROFESSIONAL,
+            Profile.Occupation.GOVERNMENT_OFFICIAL,
+            Profile.Occupation.PRIVATE_SECTOR,
+        ):
+            with self.subTest(occupation=occupation):
+                user = User.objects.create_user(
+                    username=f"eligible-{occupation}@example.org",
+                    email=f"eligible-{occupation}@example.org",
+                    password="not-a-real-password",
+                )
+                Profile.objects.create(user=user, occupation=occupation)
+                request = self.factory.post("/api/organizations/apply/", {}, format="multipart")
+                force_authenticate(request, user=user)
+                response = OrganizationApplicationSubmitView.as_view()(request)
+                # Empty form data fails validation (400), proving this occupation
+                # passed the authorization gate instead of being forbidden (403).
+                self.assertEqual(response.status_code, 400)
+
+    @patch("organizations.views.has_configured_superadmin", return_value=True)
     @patch("organizations.views._store_private_file", side_effect=[
         "organization-applications/1/registration.pdf",
         "organization-applications/1/authority.pdf",
