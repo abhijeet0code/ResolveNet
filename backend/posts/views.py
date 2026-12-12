@@ -1,10 +1,12 @@
+import math
 import uuid
 from datetime import timedelta
 
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Count, F, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, F, IntegerField, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -57,10 +59,42 @@ class PostListView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        user = self.request.user
         return (
             Post.objects.filter(status=Post.Status.PUBLISHED)
             .select_related("author__profile")
-            .prefetch_related("media")
+            .prefetch_related(
+                "media",
+                "author__government_memberships__department",
+                "department_assignments__department",
+                "government_collaborations__department",
+            )
+            .annotate(
+                feed_likes_count=Coalesce(
+                    Subquery(
+                        Like.objects.filter(post_id=OuterRef("pk"))
+                        .order_by().values("post_id")
+                        .annotate(total=Count("pk")).values("total")[:1]
+                    ), 0, output_field=IntegerField()
+                ),
+                feed_comments_count=Coalesce(
+                    Subquery(
+                        Comment.objects.filter(post_id=OuterRef("pk"))
+                        .order_by().values("post_id")
+                        .annotate(total=Count("pk")).values("total")[:1]
+                    ), 0, output_field=IntegerField()
+                ),
+                feed_suggestions_count=Coalesce(
+                    Subquery(
+                        Suggestion.objects.filter(
+                            post_id=OuterRef("pk"), parent__isnull=True
+                        ).order_by().values("post_id")
+                        .annotate(total=Count("pk")).values("total")[:1]
+                    ), 0, output_field=IntegerField()
+                ),
+                feed_is_liked=Exists(Like.objects.filter(post_id=OuterRef("pk"), user=user)),
+                feed_is_saved=Exists(SavedPost.objects.filter(post_id=OuterRef("pk"), user=user)),
+            )
         )
 
 
@@ -110,14 +144,40 @@ class PostCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if len(images) > 5:
+            raise ValidationError({"images": "A post can contain at most 5 images."})
         extensions = [validate_uploaded_image(image) for image in images]
 
-        caption = request.data.get("caption", "").strip()
+        caption = str(request.data.get("caption", "")).strip()
         if not caption:
             return Response(
                 {"caption": "Caption is required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        if len(caption) > 5000:
+            raise ValidationError({"caption": "Caption is limited to 5,000 characters."})
+
+        location_name = str(request.data.get("location_name", "")).strip()
+        city = str(request.data.get("city", "")).strip()
+        state = str(request.data.get("state", "")).strip()
+        if len(location_name) > 255 or len(city) > 100 or len(state) > 100:
+            raise ValidationError({"location": "Location name, city or state exceeds its allowed length."})
+
+        raw_latitude = request.data.get("latitude")
+        raw_longitude = request.data.get("longitude")
+        if bool(raw_latitude) != bool(raw_longitude):
+            raise ValidationError({"location": "Latitude and longitude must be provided together."})
+        latitude = longitude = None
+        if raw_latitude and raw_longitude:
+            try:
+                latitude, longitude = float(raw_latitude), float(raw_longitude)
+            except (TypeError, ValueError):
+                raise ValidationError({"location": "Latitude and longitude must be valid numbers."})
+            if not math.isfinite(latitude) or not math.isfinite(longitude):
+                raise ValidationError({"location": "Latitude and longitude must be finite numbers."})
+            if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+                raise ValidationError({"location": "Latitude must be between -90 and 90 and longitude between -180 and 180."})
 
         department = get_object_or_404(
             Department.objects.filter(
@@ -136,11 +196,11 @@ class PostCreateView(APIView):
                 post = Post.objects.create(
                     author=request.user,
                     caption=caption,
-                    location_name=request.data.get("location_name", ""),
-                    city=request.data.get("city", ""),
-                    state=request.data.get("state", ""),
-                    latitude=request.data.get("latitude") or None,
-                    longitude=request.data.get("longitude") or None,
+                    location_name=location_name,
+                    city=city,
+                    state=state,
+                    latitude=latitude,
+                    longitude=longitude,
                 )
 
                 # The server creates the assignment; clients cannot set its status.

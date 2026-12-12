@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "../../../lib/supabase";
 import { toast } from "react-toastify";
 import LoadingPage from "../../../components/LoadingPage";
+import axiosInstance from "../../../config/axiosInstance";
 
 const AuthCallback = () => {
   const navigate = useNavigate();
@@ -23,16 +24,9 @@ const AuthCallback = () => {
       const token = session.access_token;
 
       try {
-        const response = await fetch("http://localhost:8000/api/auth/me/", {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+        await axiosInstance.get("/api/auth/me/", {
+          headers: { Authorization: "Bearer " + token },
         });
-
-        if (!response.ok) {
-          throw new Error("Django authentication failed");
-        }
 
         // Token aur uska type dono save karo, taaki axiosInstance
         // sahi prefix (Bearer) use kare Supabase requests ke liye

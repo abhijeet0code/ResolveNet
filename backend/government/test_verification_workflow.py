@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
 from accounts.models import Profile
+from organizations.models import OrganizationMembership
 from rest_framework.exceptions import ValidationError
 from .application_views import _upload_authorisation_document
 from .models import Department, DepartmentMembership, GovernmentVerificationRequest
@@ -102,6 +103,12 @@ class GovernmentVerificationWorkflowTests(TestCase):
         department = Department.objects.get(name="Municipal Engineering Department")
         self.assertTrue(DepartmentMembership.objects.filter(
             user=self.applicant, department=department, is_active=True
+        ).exists())
+        department.refresh_from_db()
+        self.assertIsNotNone(department.organization)
+        self.assertTrue(department.organization.is_verified)
+        self.assertTrue(OrganizationMembership.objects.filter(
+            user=self.applicant, organization=department.organization, is_active=True
         ).exists())
         self.assertEqual(Profile.objects.get(user=self.applicant).role, Profile.Role.OFFICIAL)
 
@@ -222,9 +229,12 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertEqual(application.status, GovernmentVerificationRequest.Status.PENDING)
         self.assertFalse(DepartmentMembership.objects.filter(user=self.applicant).exists())
 
-    def test_unauthenticated_user_cannot_read_public_profile(self):
+    def test_unauthenticated_user_can_read_public_profile_without_sensitive_fields(self):
         response = self.client.get(f"/api/auth/profiles/{self.applicant.pk}/")
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["id"], self.applicant.pk)
+        self.assertNotIn("email", response.data)
+        self.assertNotIn("phone", response.data)
 
     def test_anonymous_user_cannot_submit_application(self):
         response = self.client.post(

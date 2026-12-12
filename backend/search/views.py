@@ -1,6 +1,7 @@
 import logging
 import math
 
+from django.conf import settings
 from django.db.models import Q
 from pgvector.django import CosineDistance
 from rest_framework.permissions import IsAuthenticated
@@ -66,6 +67,10 @@ class SearchView(APIView):
     def get(self, request):
         q = request.query_params.get('q', '').strip()
         tab = request.query_params.get('type', 'posts')
+        if len(q) > 100:
+            return Response({'error': 'Search query is limited to 100 characters.'}, status=400)
+        if tab not in ('posts', 'accounts', 'near'):
+            return Response({'error': 'Choose posts, accounts or near.'}, status=400)
 
         if tab == 'accounts':
             return self.search_accounts(q)
@@ -104,7 +109,7 @@ class SearchView(APIView):
 
         # 2) bachi hui jagah me embedding se similar profiles
         remaining = RESULT_LIMIT - len(results)
-        if remaining > 0 and len(q) >= MIN_SIMILAR_QUERY_LEN:
+        if settings.ENABLE_SEMANTIC_SEARCH and remaining > 0 and len(q) >= MIN_SIMILAR_QUERY_LEN:
             try:
                 query_vector = get_embedding(q)
                 similar = (
@@ -133,7 +138,10 @@ class SearchView(APIView):
         except (TypeError, ValueError):
             return Response({'error': 'lat aur lng sahi number hone chahiye'}, status=400)
 
-        radius = min(max(radius, 0.1), MAX_RADIUS_KM)
+        if not -90 <= lat <= 90 or not -180 <= lng <= 180:
+            return Response({'error': 'Latitude must be between -90 and 90 and longitude between -180 and 180.'}, status=400)
+        if not 0.1 <= radius <= MAX_RADIUS_KM:
+            return Response({'error': f'Radius must be between 0.1 and {MAX_RADIUS_KM} km.'}, status=400)
 
         # pehle ek chhota box (database me), phir sahi doori python me
         delta_lat = radius / 111.0
@@ -145,7 +153,7 @@ class SearchView(APIView):
         posts = filter_posts_by_text(posts, q)
 
         nearby = []
-        for post in posts:
+        for post in posts.order_by('-created_at')[:500]:
             # Post me latitude/longitude Decimal hain, haversine ke liye float chahiye
             d = distance_km(lat, lng, float(post.latitude), float(post.longitude))
             if d <= radius:

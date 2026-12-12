@@ -4,6 +4,9 @@ from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
 from accounts.models import Profile
+from organizations.models import Organization, OrganizationMembership
+from django.utils import timezone
+
 from government.models import (
     Department,
     DepartmentMembership,
@@ -91,3 +94,33 @@ class PublicGovernmentVerificationFlagTests(TestCase):
             is_active=True,
         )
         self.assertFalse(self.profile_flag(self.pending_applicant))
+
+
+class PublicProfileAnonymousAccessTests(TestCase):
+    def test_public_profile_is_readable_without_auth_and_does_not_expose_email(self):
+        user = User.objects.create_user(
+            username="public-organization-representative",
+            email="private-contact@example.edu",
+            password="Strong-Test-Password-2026!",
+        )
+        Profile.objects.create(user=user, full_name="Representative Name")
+        organization = Organization.objects.create(
+            organization_type=Organization.Type.COLLEGE,
+            legal_name="Public College Trust",
+            display_name="Public College",
+            address="10 College Road",
+            city="Gorakhpur",
+            state="Uttar Pradesh",
+            verified_at=timezone.now(),
+            is_verified=True,
+        )
+        OrganizationMembership.objects.create(
+            organization=organization,
+            user=user,
+            designation="Principal",
+            is_active=True,
+        )
+        response = APIClient().get(f"/api/auth/profiles/{user.pk}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("email", response.data)
+        self.assertEqual(response.data["username"], user.username)

@@ -1,15 +1,20 @@
 import axios from "axios";
 
 const axiosInstance = axios.create({
-  baseURL: "http://127.0.0.1:8000/",
-  withCredentials: true,
+  // Same-origin by default; set VITE_API_BASE_URL when the API is hosted separately.
+  baseURL: import.meta.env.VITE_API_BASE_URL || "/",
+  timeout: 12000,
+  withCredentials: false,
+  headers: {
+    Accept: "application/json",
+  },
 });
 
-// Har request ke saath token bhejo, agar localStorage me ho
+// Attach the short-lived access token only when one exists.
 axiosInstance.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("token");
-    const tokenType = localStorage.getItem("tokenType") || "Bearer"; 
+    const tokenType = localStorage.getItem("tokenType") || "Bearer";
     if (token) {
       config.headers.Authorization = `${tokenType} ${token}`;
     }
@@ -18,11 +23,12 @@ axiosInstance.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Agar 401 aaye to token clear karke login pe bhej do
+// Clear stale credentials on authentication failure; do not redirect from here,
+// because public pages and background requests must remain usable.
 axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    if (error.response?.status === 401) {
       localStorage.removeItem("token");
       localStorage.removeItem("tokenType");
     }

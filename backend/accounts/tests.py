@@ -59,8 +59,9 @@ from accounts.authentication import SupabaseAuthentication
 
 
 class DesignatedSupabaseAdminProvisioningTests(TestCase):
+    @patch("accounts.authentication._decode_supabase_access_token")
     @patch("accounts.authentication.requests.get")
-    def test_verified_allowlisted_google_identity_is_provisioned_as_superuser(self, mock_get):
+    def test_verified_allowlisted_google_identity_is_provisioned_as_superuser(self, mock_get, mock_decode):
         user = User.objects.create_user(
             username="admin-google-user",
             email="abhijeetsingh0code@gmail.com",
@@ -74,6 +75,7 @@ class DesignatedSupabaseAdminProvisioningTests(TestCase):
             "email_confirmed_at": "2026-12-06T00:00:00Z",
         }
         mock_get.return_value = response
+        mock_decode.return_value = {"sub": "00000000-0000-0000-0000-000000000001", "iss": "https://example.supabase.co/auth/v1", "aud": "authenticated"}
 
         request = APIRequestFactory().get(
             "/",
@@ -86,8 +88,9 @@ class DesignatedSupabaseAdminProvisioningTests(TestCase):
         self.assertTrue(user.is_staff)
         self.assertTrue(user.is_superuser)
 
+    @patch("accounts.authentication._decode_supabase_access_token")
     @patch("accounts.authentication.requests.get")
-    def test_non_allowlisted_supabase_identity_is_not_promoted(self, mock_get):
+    def test_non_allowlisted_supabase_identity_is_not_promoted(self, mock_get, mock_decode):
         user = User.objects.create_user(
             username="ordinary-google-user",
             email="ordinary@example.com",
@@ -101,6 +104,7 @@ class DesignatedSupabaseAdminProvisioningTests(TestCase):
             "email_confirmed_at": "2026-12-06T00:00:00Z",
         }
         mock_get.return_value = response
+        mock_decode.return_value = {"sub": "00000000-0000-0000-0000-000000000002", "iss": "https://example.supabase.co/auth/v1", "aud": "authenticated"}
 
         request = APIRequestFactory().get(
             "/",
@@ -111,3 +115,32 @@ class DesignatedSupabaseAdminProvisioningTests(TestCase):
         user.refresh_from_db()
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
+
+
+class CachedSupabaseAuthenticationTests(TestCase):
+    @patch("accounts.authentication.requests.get")
+    @patch("accounts.authentication._decode_supabase_access_token")
+    def test_linked_identity_authenticates_without_network_request(self, mock_decode, mock_get):
+        user = User.objects.create_user(
+            username="cached-supabase-user",
+            email="cached@example.com",
+            password="Strong-Test-Password-2026!",
+        )
+        Profile.objects.create(
+            user=user,
+            supabase_uid="00000000-0000-0000-0000-000000000003",
+        )
+        mock_decode.return_value = {
+            "sub": "00000000-0000-0000-0000-000000000003",
+            "iss": "https://example.supabase.co/auth/v1",
+            "aud": "authenticated",
+        }
+        request = APIRequestFactory().get(
+            "/", HTTP_AUTHORIZATION="Bearer locally-verifiable-token"
+        )
+
+        authenticated_user, claims = SupabaseAuthentication().authenticate(request)
+
+        self.assertEqual(authenticated_user, user)
+        self.assertEqual(claims["sub"], "00000000-0000-0000-0000-000000000003")
+        mock_get.assert_not_called()

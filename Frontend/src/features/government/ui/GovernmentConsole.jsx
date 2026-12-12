@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { BadgeCheck, Building2, CheckCircle2, Clock3, FileText, ShieldCheck, XCircle, ExternalLink } from "lucide-react";
 import axiosInstance from "../../../config/axiosInstance";
@@ -28,7 +28,7 @@ export default function GovernmentConsole() {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       if (isSuperAdmin) {
@@ -47,9 +47,9 @@ export default function GovernmentConsole() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [isSuperAdmin, isOfficial]);
 
-  useEffect(() => { load(); }, [isSuperAdmin, isOfficial]);
+  useEffect(() => { load(); }, [load]);
 
   const submitApplication = async (event) => {
     event.preventDefault();

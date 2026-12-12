@@ -31,13 +31,28 @@ ALLOWED_HOSTS = [host.strip() for host in config('ALLOWED_HOSTS', default='local
 SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=not DEBUG, cast=bool)
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
 SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_REFERRER_POLICY = 'same-origin'
-X_FRAME_OPTIONS = 'DENY'
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+
+# Enable only behind a trusted proxy that strips client-supplied forwarded headers.
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https")
+    if config("TRUST_X_FORWARDED_PROTO", default=False, cast=bool)
+    else None
+)
+
 if not DEBUG:
-    SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', default=31536000, cast=int)
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-    SECURE_HSTS_PRELOAD = True
+    SECURE_HSTS_SECONDS = config("SECURE_HSTS_SECONDS", default=31536000, cast=int)
+    # These affect every subdomain, so enable only after validating the domain setup.
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = config(
+        "SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False, cast=bool
+    )
+    SECURE_HSTS_PRELOAD = config("SECURE_HSTS_PRELOAD", default=False, cast=bool)
 
 
 # Application definition
@@ -56,12 +71,14 @@ INSTALLED_APPS = [
     'posts',
     'search',
     'government',
+    'organizations',
 ]
 
 
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     'django.middleware.security.SecurityMiddleware',
+    'feedback_main.middleware.APINoStoreMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -115,6 +132,8 @@ DATABASES = {
 SUPABASE_URL = config("SUPABASE_URL")
 SUPABASE_PUBLISHABLE_KEY = config("SUPABASE_PUBLISHABLE_KEY")
 SUPABASE_SECRET_KEY = config("SUPABASE_SECRET_KEY")
+# Legacy HS256 signing secret; keep server-only and never expose as VITE_*. 
+SUPABASE_JWT_SECRET = config("SUPABASE_JWT_SECRET", default="")
 
 # Optional outbound mail is used only for existing department complaint alerts.
 # Government verification requests are reviewed from the protected dashboard queue.
@@ -140,9 +159,20 @@ EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=10, cast=int)
 
 JWT_ISSUER = "resolvenet"
 
+# Semantic profile search loads a large ML model; keep it off the synchronous
+# request path on small deployments unless a warmed worker is configured.
+ENABLE_SEMANTIC_SEARCH = config("ENABLE_SEMANTIC_SEARCH", default=False, cast=bool)
+
 # Fail closed: every API view requires a valid Bearer JWT unless it explicitly
 # opts into AllowAny (the registration and login endpoints only).
 REST_FRAMEWORK = {
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_RENDERER_CLASSES": [
+        "rest_framework.renderers.JSONRenderer",
+    ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "accounts.jwt_authentication.ResolveNetJWTAuthentication",
     ],
@@ -150,15 +180,31 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "30/hour",
+        "anon": "60/hour",
+        "user": "1200/hour",
         "government_application": "3/day",
         "government_application_ip": "10/day",
+        "organization_application": "2/day",
+        "organization_application_ip": "8/day",
+        "organization_form_submission": "5/hour",
     },
 }
 
 CORS_ALLOWED_ORIGINS = [origin.strip() for origin in config('CORS_ALLOWED_ORIGINS', default='http://localhost:5173,http://127.0.0.1:5173').split(',') if origin.strip()]
 
-CORS_ALLOW_CREDENTIALS = True
+# API auth uses explicit Bearer headers, not cross-origin browser cookies.
+# Credentialed CORS must remain disabled unless cookie auth + CSRF are introduced.
+CORS_ALLOW_CREDENTIALS = False
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in config("CSRF_TRUSTED_ORIGINS", default="").split(",")
+    if origin.strip()
+]
+
+# Bound request parsing to reduce memory-exhaustion risk on small deployments.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 28 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 2000
 
 
 # Password validation
