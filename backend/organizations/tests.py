@@ -253,3 +253,51 @@ class OrganizationApplicationToVerifiedWorkspaceTests(TestCase):
         force_authenticate(create_request, user=self.applicant)
         created = OrganizationFormCollectionView.as_view()(create_request)
         self.assertEqual(created.status_code, 201)
+
+
+class OrganizationFiveAttemptWorkflowTests(TestCase):
+    @patch("organizations.views.has_configured_superadmin", return_value=True)
+    @patch("organizations.views._store_private_file", side_effect=[
+        f"organization-applications/1/{index}.pdf" for index in range(1, 13)
+    ])
+    @patch("organizations.views.supabase")
+    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _storage, _store, _configured):
+        cache.clear()
+        applicant = User.objects.create_user(
+            username="five-attempt-principal@example.edu",
+            email="five-attempt-principal@example.edu",
+            password="not-a-real-password",
+        )
+        Profile.objects.create(user=applicant, occupation=Profile.Occupation.WORKING_PROFESSIONAL)
+        payload = {
+            "organization_type": "college",
+            "legal_name": "Five Attempt Example College Trust",
+            "display_name": "Five Attempt Example College",
+            "registration_number": "FIVE-ATTEMPT-REG",
+            "official_website": "https://example.edu",
+            "official_email": "office@example.edu",
+            "contact_phone": "+91 9876543210",
+            "representative_name": "Principal Example",
+            "representative_designation": "Principal",
+            "address": "12 Institutional Road, Civil Lines",
+            "city": "Gorakhpur",
+            "state": "Uttar Pradesh",
+            "country": "India",
+            "verification_data": '{"affiliating_university":"Example State University","affiliation_number":"AFF-2026-001"}',
+            "registration_document": SimpleUploadedFile("registration.pdf", b"%PDF-1.7 registration", content_type="application/pdf"),
+            "authority_document": SimpleUploadedFile("authority.pdf", b"%PDF-1.7 authority", content_type="application/pdf"),
+        }
+        for expected_attempt in range(1, 6):
+            request = self.factory.post("/api/organizations/apply/", payload, format="multipart")
+            force_authenticate(request, user=applicant)
+            response = OrganizationApplicationSubmitView.as_view()(request)
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.data["attempt_number"], expected_attempt)
+            self.assertEqual(response.data["attempts_remaining"], 5 - expected_attempt)
+
+        sixth = self.factory.post("/api/organizations/apply/", payload, format="multipart")
+        force_authenticate(sixth, user=applicant)
+        response = OrganizationApplicationSubmitView.as_view()(sixth)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(OrganizationVerificationRequest.objects.filter(applicant=applicant).count(), 5)
+
