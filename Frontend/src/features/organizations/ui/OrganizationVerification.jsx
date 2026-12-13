@@ -104,6 +104,10 @@ export default function OrganizationVerification() {
       } else {
         const response = await axiosInstance.get("/api/organizations/my-application/");
         setApplication(response.data);
+        if (response.data.latest_application) {
+          setForm((current) => ({ ...current, ...response.data.latest_application }));
+          setEvidence(response.data.latest_application.verification_data || {});
+        }
       }
     } catch (requestError) {
       setError(messageFrom(requestError));
@@ -137,10 +141,10 @@ export default function OrganizationVerification() {
       setNotice(`Application attempt ${submitted.data.attempt_number}/5 submitted. You may submit a corrected application while attempts remain.`);
       const latest = await axiosInstance.get("/api/organizations/my-application/");
       setApplication(latest.data);
-      setForm(initialForm);
-      setEvidence({});
-      setRegistrationDocument(null);
-      setAuthorityDocument(null);
+      if (latest.data.latest_application) {
+        setForm((current) => ({ ...current, ...latest.data.latest_application }));
+        setEvidence(latest.data.latest_application.verification_data || {});
+      }
     } catch (requestError) {
       setError(messageFrom(requestError));
     } finally {
