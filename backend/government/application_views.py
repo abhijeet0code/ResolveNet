@@ -301,7 +301,11 @@ class AdminVerificationQueueView(APIView):
                 "reason": item.reason,
                 "document_url": document_url,
                 "status": item.status,
+                "attempt_number": attempt_numbers[item.user_id],
                 "created_at": item.created_at,
+                "reviewed_at": item.reviewed_at,
+                "reviewed_by": item.reviewed_by.email if item.reviewed_by else None,
+                "review_note": item.review_note,
             })
         return Response(results)
 
