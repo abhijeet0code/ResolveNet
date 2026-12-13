@@ -256,12 +256,16 @@ class OrganizationApplicationToVerifiedWorkspaceTests(TestCase):
 
 
 class OrganizationFiveAttemptWorkflowTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+
+    @patch.object(OrganizationApplicationSubmitView, "throttle_classes", [])
     @patch("organizations.views.has_configured_superadmin", return_value=True)
     @patch("organizations.views._store_private_file", side_effect=[
         f"organization-applications/1/{index}.pdf" for index in range(1, 13)
     ])
     @patch("organizations.views.supabase")
-    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _storage, _store, _configured):
+    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _storage, _store, _configured, _throttles):
         cache.clear()
         applicant = User.objects.create_user(
             username="five-attempt-principal@example.edu",
