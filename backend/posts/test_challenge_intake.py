@@ -1,13 +1,15 @@
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from government.models import Department, DepartmentMembership, PostDepartmentAssignment
 from posts.models import Post
-from posts.views import PostCreateView
+from posts.views import MyPostsView, PostCreateView
 
 
 class CitizenChallengeIntakeTests(TestCase):
@@ -18,6 +20,22 @@ class CitizenChallengeIntakeTests(TestCase):
             email="citizen-intake@example.com",
             password="not-a-real-password",
         )
+
+
+    def test_profile_posts_query_count_does_not_grow_per_post(self):
+        for index in range(12):
+            Post.objects.create(author=self.citizen, caption=f"Profile issue {index}")
+        request = self.factory.get("/api/posts/mine/")
+        force_authenticate(request, user=self.citizen)
+
+        with CaptureQueriesContext(connection) as captured:
+            response = MyPostsView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 10)
+        # Includes paginator count, posts, media, memberships, assignments and collaborations.
+        # Engagement counts and viewer flags are SQL annotations, not per-row queries.
+        self.assertLessEqual(len(captured), 10)
 
     @patch("posts.views.upload_image")
     @patch("posts.views.validate_uploaded_image", return_value=".jpg")
