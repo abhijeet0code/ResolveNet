@@ -91,10 +91,10 @@ class OrganizationVerificationRequest(models.Model):
 
     class Meta:
         ordering = ["created_at"]
-        constraints = [
-            models.UniqueConstraint(fields=["applicant"], condition=Q(status="pending"), name="one_pending_org_request_per_user"),
+        indexes = [
+            models.Index(fields=["status", "organization_type", "created_at"], name="org_req_status_type_idx"),
+            models.Index(fields=["applicant", "created_at"], name="org_req_applicant_created_idx"),
         ]
-        indexes = [models.Index(fields=["status", "organization_type", "created_at"], name="org_req_status_type_idx")]
 
     def __str__(self):
         return f"{self.display_name} ({self.status})"

@@ -8,7 +8,16 @@ import store from './app/store.jsx'
 
 createRoot(document.getElementById('root')).render(
     <Provider store={store}>
-        <ToastContainer/>
+        <ToastContainer
+          position="top-right"
+          autoClose={5000}
+          closeOnClick
+          pauseOnHover
+          newestOnTop
+          hideProgressBar
+          toastClassName="resolvenet-toast"
+          bodyClassName="resolvenet-toast-body"
+        />
         <AppRoute/>
     </Provider>
     

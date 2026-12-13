@@ -141,10 +141,10 @@ class GovernmentApplicationSubmitView(APIView):
                 {"detail": "Government verification is temporarily unavailable because no designated active Super Admin is configured."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists():
-            raise ValidationError({"detail": "This account already has an active government membership."})
-        if GovernmentVerificationRequest.objects.filter(user=request.user, status=GovernmentVerificationRequest.Status.PENDING).exists():
-            raise ValidationError({"detail": "You already have a pending verification request."})
+        if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists() or GovernmentVerificationRequest.objects.filter(
+            user=request.user, status=GovernmentVerificationRequest.Status.APPROVED
+        ).exists():
+            raise ValidationError({"detail": "This account is already verified and cannot submit another application."})
 
         department_name = str(request.data.get("department_name", "")).strip()
         applicant_name = str(request.data.get("applicant_name", "")).strip()
@@ -186,6 +186,13 @@ class GovernmentApplicationSubmitView(APIView):
         document_path = _upload_authorisation_document(request.FILES.get("supporting_document"), request.user.pk)
         try:
             with transaction.atomic():
+                # Lock the applicant row so concurrent requests cannot exceed the five-attempt limit.
+                request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+                if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists():
+                    raise ValidationError({"detail": "This account is already verified and cannot submit another application."})
+                attempts = GovernmentVerificationRequest.objects.filter(user=request.user).count()
+                if attempts >= 5:
+                    raise ValidationError({"detail": "You have used all five government verification attempts."})
                 application = GovernmentVerificationRequest.objects.create(
                     user=request.user,
                     department_name=department_name,
@@ -200,25 +207,34 @@ class GovernmentApplicationSubmitView(APIView):
                     reason=reason,
                     supporting_document_path=document_path,
                 )
+                attempt_number = attempts + 1
                 _audit(request, "government.application_submitted", application, {
                     "department_name": department_name,
                     "district": district,
                     "state": state_name,
+                    "attempt": attempt_number,
                 })
-        except Exception as exc:
+        except Exception:
             try:
                 supabase.storage.from_(PRIVATE_DOCUMENT_BUCKET).remove([document_path])
             except Exception:
                 pass
-            if isinstance(exc, IntegrityError) and GovernmentVerificationRequest.objects.filter(
-                user=request.user, status=GovernmentVerificationRequest.Status.PENDING
-            ).exists():
-                raise ValidationError({"detail": "You already have a pending verification request."})
             raise
 
-        # The protected Government Workspace queue is the notification inbox.
-        # No administrator or applicant email configuration is required.
-        return Response({"id": application.id, "status": application.status, "message": "Your request has been submitted for manual review."}, status=status.HTTP_201_CREATED)
+        from .notifications import notify_verification_admins
+        transaction.on_commit(lambda: notify_verification_admins(
+            "New government verification application",
+            f"A government verification application (attempt {attempt_number}/5) was submitted by "
+            f"{application.applicant_name} ({request.user.email}) for {application.department_name}. "
+            f"Review request ID: {application.pk}. Sign in to the ResolveNet admin dashboard to review it."
+        ))
+        return Response({
+            "id": application.id,
+            "status": application.status,
+            "attempt_number": attempt_number,
+            "attempts_remaining": 5 - attempt_number,
+            "message": "Your request has been submitted for manual review.",
+        }, status=status.HTTP_201_CREATED)
 
 
 class GovernmentMyApplicationStatusView(APIView):
@@ -228,13 +244,36 @@ class GovernmentMyApplicationStatusView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        application = request.user.government_verification_requests.order_by("-created_at").first()
-        if application is None:
-            return Response({"status": "not_submitted"})
+        applications = list(request.user.government_verification_requests.order_by("-created_at").values(
+            "id", "department_name", "status", "created_at", "reviewed_at", "review_note"
+        ))
+        attempts = len(applications)
+        latest = applications[0] if applications else None
+        latest_application = request.user.government_verification_requests.order_by("-created_at").first()
+        latest_form = None
+        if latest_application:
+            latest_form = {
+                "applicant_name": latest_application.applicant_name,
+                "department_name": latest_application.department_name,
+                "official_email": latest_application.official_email,
+                "phone": latest_application.phone,
+                "designation": latest_application.designation,
+                "office_address": latest_application.office_address,
+                "district": latest_application.district,
+                "state": latest_application.state,
+                "jurisdiction": latest_application.jurisdiction,
+                "reason": latest_application.reason,
+            }
         return Response({
-            "status": application.status,
-            "created_at": application.created_at,
-            "reviewed_at": application.reviewed_at,
+            "status": latest["status"] if latest else "not_submitted",
+            "created_at": latest["created_at"] if latest else None,
+            "reviewed_at": latest["reviewed_at"] if latest else None,
+            "review_note": latest["review_note"] if latest else "",
+            "attempt_count": attempts,
+            "attempts_remaining": max(0, 5 - attempts),
+            "history": applications,
+            "latest_application": latest_form,
+            "verified": DepartmentMembership.objects.filter(user=request.user, is_active=True).exists(),
         })
 
 
@@ -247,8 +286,12 @@ class AdminVerificationQueueView(APIView):
         qs = GovernmentVerificationRequest.objects.select_related("user", "department").order_by("created_at")
         if state in GovernmentVerificationRequest.Status.values:
             qs = qs.filter(status=state)
+        elif state != "all":
+            raise ValidationError({"status": "Choose pending, approved, rejected or all."})
         results = []
+        attempt_numbers = {}
         for item in qs:
+            attempt_numbers[item.user_id] = attempt_numbers.get(item.user_id, 0) + 1
             document_url = None
             if item.supporting_document_path:
                 try:
@@ -274,7 +317,11 @@ class AdminVerificationQueueView(APIView):
                 "reason": item.reason,
                 "document_url": document_url,
                 "status": item.status,
+                "attempt_number": attempt_numbers[item.user_id],
                 "created_at": item.created_at,
+                "reviewed_at": item.reviewed_at,
+                "reviewed_by": item.reviewed_by.email if item.reviewed_by else None,
+                "review_note": item.review_note,
             })
         return Response(results)
 
@@ -287,6 +334,11 @@ class AdminVerificationDecisionView(APIView):
         if decision not in ("approve", "reject"):
             raise ValidationError({"decision": "Decision must be approve or reject."})
         with transaction.atomic():
+            applicant_id = get_object_or_404(
+                GovernmentVerificationRequest.objects.only("user_id"), pk=request_id
+            ).user_id
+            # Acquire locks in applicant-then-application order, matching submission serialization.
+            request.user.__class__.objects.select_for_update().get(pk=applicant_id)
             application = get_object_or_404(
                 GovernmentVerificationRequest.objects.select_for_update(of=("self",)).select_related("user", "department"),
                 pk=request_id,
@@ -349,6 +401,18 @@ class AdminVerificationDecisionView(APIView):
             else:
                 application.status = GovernmentVerificationRequest.Status.REJECTED
             application.save(update_fields=["department", "status", "reviewed_by", "reviewed_at", "review_note"])
+            if decision == "approve":
+                # A single verified identity must not retain other live pending applications.
+                for other in GovernmentVerificationRequest.objects.select_for_update().filter(
+                    user_id=application.user_id,
+                    status=GovernmentVerificationRequest.Status.PENDING,
+                ).exclude(pk=application.pk):
+                    other.status = GovernmentVerificationRequest.Status.REJECTED
+                    other.reviewed_by = request.user
+                    other.reviewed_at = application.reviewed_at
+                    other.review_note = f"Superseded by approved request {application.pk}."
+                    other.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+                    _audit(request, "government.application_superseded", other, {"approved_request_id": application.pk})
             _audit(request, f"government.application_{decision}d", application, {"department_name": application.department_name})
 
         return Response({"status": application.status, "review_note": application.review_note})

@@ -178,10 +178,10 @@ class OrganizationApplicationSubmitView(APIView):
                 {"detail": "Organization verification is unavailable because no designated active ResolveNet Super Admin is configured."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        if OrganizationMembership.objects.filter(user=request.user, is_active=True).exists():
-            raise ValidationError({"detail": "This account already represents an active verified organization."})
-        if OrganizationVerificationRequest.objects.filter(applicant=request.user, status="pending").exists():
-            raise ValidationError({"detail": "You already have a pending organization verification request."})
+        if OrganizationMembership.objects.filter(user=request.user, is_active=True).exists() or OrganizationVerificationRequest.objects.filter(
+            applicant=request.user, status=OrganizationVerificationRequest.Status.APPROVED
+        ).exists():
+            raise ValidationError({"detail": "This account already represents a verified organization and cannot submit another application."})
 
         cleaned, errors = _validate_application(request.data)
         if errors:
@@ -199,37 +199,88 @@ class OrganizationApplicationSubmitView(APIView):
 
         try:
             with transaction.atomic():
+                # Serialize submissions per applicant so parallel requests cannot exceed five attempts.
+                request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+                if OrganizationMembership.objects.filter(user=request.user, is_active=True).exists():
+                    raise ValidationError({"detail": "This account already represents a verified organization."})
+                attempts = OrganizationVerificationRequest.objects.filter(applicant=request.user).count()
+                if attempts >= 5:
+                    raise ValidationError({"detail": "You have used all five organization verification attempts."})
                 application = OrganizationVerificationRequest.objects.create(
                     applicant=request.user,
                     supporting_document_path=registration_path,
                     authority_document_path=authority_path,
                     **cleaned,
                 )
+                attempt_number = attempts + 1
                 _audit(request, "organization.application_submitted", application, {
                     "organization_type": application.organization_type,
                     "display_name": application.display_name,
+                    "attempt": attempt_number,
                 })
-        except IntegrityError as exc:
+        except Exception:
             for path in (registration_path, authority_path):
                 try:
                     supabase.storage.from_(PRIVATE_BUCKET).remove([path])
                 except Exception:
                     pass
-            if OrganizationVerificationRequest.objects.filter(applicant=request.user, status="pending").exists():
-                raise ValidationError({"detail": "You already have a pending organization verification request."}) from exc
             raise
-        return Response({"id": str(application.pk), "status": application.status}, status=status.HTTP_201_CREATED)
+
+        from government.notifications import notify_verification_admins
+        transaction.on_commit(lambda: notify_verification_admins(
+            "New organization verification application",
+            f"An organization verification application (attempt {attempt_number}/5) was submitted by "
+            f"{application.representative_name} ({request.user.email}) for {application.display_name}. "
+            f"Review request ID: {application.pk}. Sign in to the ResolveNet admin dashboard to review it."
+        ))
+        return Response({
+            "id": str(application.pk),
+            "status": application.status,
+            "attempt_number": attempt_number,
+            "attempts_remaining": 5 - attempt_number,
+        }, status=status.HTTP_201_CREATED)
 
 
 class MyOrganizationApplicationView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        item = request.user.organization_verification_requests.order_by("-created_at").first()
-        if item is None:
-            return Response({"status": "not_submitted"})
-        return Response({"id": str(item.pk), "status": item.status, "created_at": item.created_at,
-                         "reviewed_at": item.reviewed_at, "review_note": item.review_note})
+        history = list(request.user.organization_verification_requests.order_by("-created_at").values(
+            "id", "display_name", "organization_type", "status", "created_at", "reviewed_at", "review_note"
+        ))
+        latest = history[0] if history else None
+        attempts = len(history)
+        latest_application = request.user.organization_verification_requests.order_by("-created_at").first()
+        latest_form = None
+        if latest_application:
+            latest_form = {
+                "organization_type": latest_application.organization_type,
+                "legal_name": latest_application.legal_name,
+                "display_name": latest_application.display_name,
+                "registration_number": latest_application.registration_number,
+                "official_website": latest_application.official_website,
+                "official_email": latest_application.official_email,
+                "contact_phone": latest_application.contact_phone,
+                "representative_name": latest_application.representative_name,
+                "representative_designation": latest_application.representative_designation,
+                "address": latest_application.address,
+                "city": latest_application.city,
+                "state": latest_application.state,
+                "country": latest_application.country,
+                "verification_data": latest_application.verification_data,
+            }
+        return Response({
+            "id": str(latest["id"]) if latest else None,
+            "status": latest["status"] if latest else "not_submitted",
+            "created_at": latest["created_at"] if latest else None,
+            "reviewed_at": latest["reviewed_at"] if latest else None,
+            "review_note": latest["review_note"] if latest else "",
+            "attempt_count": attempts,
+            "attempts_remaining": max(0, 5 - attempts),
+            "verified": OrganizationMembership.objects.filter(user=request.user, is_active=True).exists(),
+            "history": history,
+            "latest_application": latest_form,
+        })
 
 
 class AdminOrganizationVerificationQueueView(APIView):
@@ -238,11 +289,14 @@ class AdminOrganizationVerificationQueueView(APIView):
     def get(self, request):
         state = request.query_params.get("status", "pending")
         qs = OrganizationVerificationRequest.objects.select_related("applicant").order_by("created_at")
-        if state not in OrganizationVerificationRequest.Status.values:
-            raise ValidationError({"status": "Choose pending, approved, rejected or withdrawn."})
-        qs = qs.filter(status=state)
+        if state in OrganizationVerificationRequest.Status.values:
+            qs = qs.filter(status=state)
+        elif state != "all":
+            raise ValidationError({"status": "Choose pending, approved, rejected, withdrawn or all."})
         results = []
+        attempt_numbers = {}
         for item in qs:
+            attempt_numbers[item.applicant_id] = attempt_numbers.get(item.applicant_id, 0) + 1
             documents = {}
             for label, path in (("registration_document", item.supporting_document_path),
                                 ("authority_document", item.authority_document_path)):
@@ -264,7 +318,10 @@ class AdminOrganizationVerificationQueueView(APIView):
                 "representative_designation": item.representative_designation, "address": item.address,
                 "city": item.city, "state": item.state, "country": item.country,
                 "verification_data": item.verification_data, "documents": documents,
-                "status": item.status, "created_at": item.created_at,
+                "status": item.status, "attempt_number": attempt_numbers[item.applicant_id],
+                "created_at": item.created_at, "reviewed_at": item.reviewed_at,
+                "reviewed_by": item.reviewed_by.email if item.reviewed_by else None,
+                "review_note": item.review_note,
             })
         return Response(results)
 
@@ -276,6 +333,11 @@ class AdminOrganizationVerificationDecisionView(APIView):
         if decision not in ("approve", "reject"):
             raise ValidationError({"decision": "Decision must be approve or reject."})
         with transaction.atomic():
+            applicant_id = get_object_or_404(
+                OrganizationVerificationRequest.objects.only("applicant_id"), pk=request_id
+            ).applicant_id
+            # Lock applicant first to serialize with new submissions and other approvals.
+            request.user.__class__.objects.select_for_update().get(pk=applicant_id)
             item = get_object_or_404(
                 OrganizationVerificationRequest.objects.select_for_update().select_related("applicant"),
                 pk=request_id,
@@ -325,6 +387,18 @@ class AdminOrganizationVerificationDecisionView(APIView):
             else:
                 item.status = OrganizationVerificationRequest.Status.REJECTED
             item.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+            if decision == "approve":
+                # Once one application is approved, close all other pending attempts for this identity.
+                for other in OrganizationVerificationRequest.objects.select_for_update().filter(
+                    applicant_id=item.applicant_id,
+                    status=OrganizationVerificationRequest.Status.PENDING,
+                ).exclude(pk=item.pk):
+                    other.status = OrganizationVerificationRequest.Status.REJECTED
+                    other.reviewed_by = request.user
+                    other.reviewed_at = item.reviewed_at
+                    other.review_note = f"Superseded by approved request {item.pk}."
+                    other.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+                    _audit(request, "organization.application_superseded", other, {"approved_request_id": str(item.pk)})
             _audit(request, f"organization.application_{decision}d", item, {
                 "organization_type": item.organization_type, "display_name": item.display_name,
             })

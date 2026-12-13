@@ -61,6 +61,36 @@ def get_visible_post(post_id, user):
     return post
 
 
+def annotate_feed_queryset(queryset, user):
+    """Annotate engagement and viewer state once for feed, profile and saved-post pages."""
+    return queryset.annotate(
+        feed_likes_count=Coalesce(
+            Subquery(
+                Like.objects.filter(post_id=OuterRef("pk"))
+                .order_by().values("post_id")
+                .annotate(total=Count("pk")).values("total")[:1]
+            ), 0, output_field=IntegerField()
+        ),
+        feed_comments_count=Coalesce(
+            Subquery(
+                Comment.objects.filter(post_id=OuterRef("pk"))
+                .order_by().values("post_id")
+                .annotate(total=Count("pk")).values("total")[:1]
+            ), 0, output_field=IntegerField()
+        ),
+        feed_suggestions_count=Coalesce(
+            Subquery(
+                Suggestion.objects.filter(
+                    post_id=OuterRef("pk"), parent__isnull=True
+                ).order_by().values("post_id")
+                .annotate(total=Count("pk")).values("total")[:1]
+            ), 0, output_field=IntegerField()
+        ),
+        feed_is_liked=Exists(Like.objects.filter(post_id=OuterRef("pk"), user=user)),
+        feed_is_saved=Exists(SavedPost.objects.filter(post_id=OuterRef("pk"), user=user)),
+    )
+
+
 class PostListView(generics.ListAPIView):
     """Public feed — every published post, newest first."""
 
@@ -70,8 +100,7 @@ class PostListView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user
-        return (
+        queryset = (
             Post.objects.filter(status=Post.Status.PUBLISHED)
             .select_related("author__profile")
             .prefetch_related(
@@ -80,33 +109,8 @@ class PostListView(generics.ListAPIView):
                 "department_assignments__department",
                 "government_collaborations__department",
             )
-            .annotate(
-                feed_likes_count=Coalesce(
-                    Subquery(
-                        Like.objects.filter(post_id=OuterRef("pk"))
-                        .order_by().values("post_id")
-                        .annotate(total=Count("pk")).values("total")[:1]
-                    ), 0, output_field=IntegerField()
-                ),
-                feed_comments_count=Coalesce(
-                    Subquery(
-                        Comment.objects.filter(post_id=OuterRef("pk"))
-                        .order_by().values("post_id")
-                        .annotate(total=Count("pk")).values("total")[:1]
-                    ), 0, output_field=IntegerField()
-                ),
-                feed_suggestions_count=Coalesce(
-                    Subquery(
-                        Suggestion.objects.filter(
-                            post_id=OuterRef("pk"), parent__isnull=True
-                        ).order_by().values("post_id")
-                        .annotate(total=Count("pk")).values("total")[:1]
-                    ), 0, output_field=IntegerField()
-                ),
-                feed_is_liked=Exists(Like.objects.filter(post_id=OuterRef("pk"), user=user)),
-                feed_is_saved=Exists(SavedPost.objects.filter(post_id=OuterRef("pk"), user=user)),
-            )
         )
+        return annotate_feed_queryset(queryset, self.request.user)
 
 
 class MyPostsView(generics.ListAPIView):
@@ -118,11 +122,17 @@ class MyPostsView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return (
+        queryset = (
             Post.objects.filter(author=self.request.user)
             .select_related("author__profile")
-            .prefetch_related("media")
+            .prefetch_related(
+                "media",
+                "author__government_memberships__department",
+                "department_assignments__department",
+                "government_collaborations__department",
+            )
         )
+        return annotate_feed_queryset(queryset, self.request.user)
 
 
 class SavedPostsListView(generics.ListAPIView):
@@ -134,7 +144,7 @@ class SavedPostsListView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return (
+        queryset = (
             Post.objects.filter(saves__user=self.request.user)
             .filter(
                 Q(status__in=(Post.Status.PUBLISHED, Post.Status.RESOLVED))
@@ -142,8 +152,14 @@ class SavedPostsListView(generics.ListAPIView):
             )
             .exclude(status=Post.Status.REMOVED)
             .select_related("author__profile")
-            .prefetch_related("media")
+            .prefetch_related(
+                "media",
+                "author__government_memberships__department",
+                "department_assignments__department",
+                "government_collaborations__department",
+            )
         )
+        return annotate_feed_queryset(queryset, self.request.user)
 
 
 class PostCreateView(APIView):
@@ -195,14 +211,17 @@ class PostCreateView(APIView):
             if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
                 raise ValidationError({"location": "Latitude must be between -90 and 90 and longitude between -180 and 180."})
 
-        department = get_object_or_404(
-            Department.objects.filter(
-                is_active=True,
-                memberships__is_active=True,
-                memberships__user__is_active=True,
-            ).distinct(),
-            pk=request.data.get("department"),
-        )
+        department = None
+        department_id = request.data.get("department")
+        if department_id not in (None, ""):
+            department = get_object_or_404(
+                Department.objects.filter(
+                    is_active=True,
+                    memberships__is_active=True,
+                    memberships__user__is_active=True,
+                ).distinct(),
+                pk=department_id,
+            )
 
         post = None
         uploaded_paths = []
@@ -219,12 +238,14 @@ class PostCreateView(APIView):
                     longitude=longitude,
                 )
 
-                # The server creates the assignment; clients cannot set its status.
-                PostDepartmentAssignment.objects.create(
-                    post=post,
-                    department=department,
-                    assigned_by=request.user,
-                )
+                # Department routing is optional at intake. If supplied, the server
+                # validates the target against active, verified department memberships.
+                if department is not None:
+                    PostDepartmentAssignment.objects.create(
+                        post=post,
+                        department=department,
+                        assigned_by=request.user,
+                    )
 
                 for position, (image, extension) in enumerate(zip(images, extensions)):
                     image_path = (
@@ -253,22 +274,23 @@ class PostCreateView(APIView):
             raise
 
         # Notify the department mailbox and every currently authorised official.
-        recipients = list(
-            DepartmentMembership.objects.filter(
-                department=department, is_active=True, user__is_active=True
-            ).values_list("user__email", flat=True)
-        )
-        if department.notification_email:
-            recipients.append(department.notification_email)
-        recipients = list(dict.fromkeys(email for email in recipients if email))
-        if recipients:
-            send_mail(
-                "ResolveNet: new complaint assigned to your department",
-                f"A new complaint has been registered for {department.name}. Complaint ID: {post.pk}",
-                settings.DEFAULT_FROM_EMAIL,
-                recipients,
-                fail_silently=True,
+        if department is not None:
+            recipients = list(
+                DepartmentMembership.objects.filter(
+                    department=department, is_active=True, user__is_active=True
+                ).values_list("user__email", flat=True)
             )
+            if department.notification_email:
+                recipients.append(department.notification_email)
+            recipients = list(dict.fromkeys(email for email in recipients if email))
+            if recipients:
+                send_mail(
+                    "ResolveNet: new complaint assigned to your department",
+                    f"A new complaint has been registered for {department.name}. Complaint ID: {post.pk}",
+                    settings.DEFAULT_FROM_EMAIL,
+                    recipients,
+                    fail_silently=True,
+                )
 
         serializer = PostSerializer(post, context={"request": request})
         return Response(serializer.data, status=status.HTTP_201_CREATED)

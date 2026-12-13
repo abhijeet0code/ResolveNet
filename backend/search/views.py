@@ -13,6 +13,7 @@ from accounts.models import Profile
 from accounts.utils import get_embedding
 from posts.models import Post
 from posts.serializers import PostSerializer
+from posts.views import annotate_feed_queryset
 from .serializers import ProfileSearchSerializer
 
 logger = logging.getLogger(__name__)
@@ -34,13 +35,19 @@ def distance_km(lat1, lng1, lat2, lng2):
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def published_posts():
-    """Feed wale real posts (jo log feed me dekhte hain)."""
-    return (
+def published_posts(user):
+    """Published posts with the same bounded-query annotations as feed/profile APIs."""
+    queryset = (
         Post.objects.filter(status=Post.Status.PUBLISHED)
-        .select_related('author__profile')
-        .prefetch_related('media')
+        .select_related("author__profile")
+        .prefetch_related(
+            "media",
+            "author__government_memberships__department",
+            "department_assignments__department",
+            "government_collaborations__department",
+        )
     )
+    return annotate_feed_queryset(queryset, user)
 
 
 def filter_posts_by_text(queryset, q):
@@ -79,7 +86,7 @@ class SearchView(APIView):
         return self.search_posts(request, q)
 
     def search_posts(self, request, q):
-        posts = filter_posts_by_text(published_posts(), q)
+        posts = filter_posts_by_text(published_posts(request.user), q)
         posts = list(posts.order_by('-created_at')[:RESULT_LIMIT])
         return Response({
             'type': 'posts',
@@ -146,7 +153,7 @@ class SearchView(APIView):
         # pehle ek chhota box (database me), phir sahi doori python me
         delta_lat = radius / 111.0
         delta_lng = radius / (111.0 * max(math.cos(math.radians(lat)), 0.01))
-        posts = published_posts().filter(
+        posts = published_posts(request.user).filter(
             latitude__range=(lat - delta_lat, lat + delta_lat),
             longitude__range=(lng - delta_lng, lng + delta_lng),
         )

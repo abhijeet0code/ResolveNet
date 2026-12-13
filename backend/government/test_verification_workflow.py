@@ -147,7 +147,7 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
     @patch("government.application_views.supabase")
-    def test_duplicate_pending_application_is_rejected(self, storage):
+    def test_corrected_application_can_be_resubmitted_while_first_is_pending(self, storage):
         storage.storage.from_.return_value = MagicMock()
         self.authenticate(self.applicant)
         first = self.client.post(
@@ -155,14 +155,17 @@ class GovernmentVerificationWorkflowTests(TestCase):
             self.application_data(),
             format="multipart",
         )
+        corrected_data = self.application_data()
+        corrected_data["department_name"] = "Updated Municipal Engineering Department"
         second = self.client.post(
             "/api/government/apply/",
-            self.application_data(),
+            corrected_data,
             format="multipart",
         )
         self.assertEqual(first.status_code, 201)
-        self.assertEqual(second.status_code, 400)
-        self.assertEqual(GovernmentVerificationRequest.objects.count(), 1)
+        self.assertEqual(second.status_code, 201)
+        self.assertEqual(second.data["attempt_number"], 2)
+        self.assertEqual(GovernmentVerificationRequest.objects.count(), 2)
 
     def test_unapproved_department_is_not_visible_for_tagging(self):
         active_department = Department.objects.create(
