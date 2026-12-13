@@ -270,8 +270,12 @@ class AdminVerificationQueueView(APIView):
         qs = GovernmentVerificationRequest.objects.select_related("user", "department").order_by("created_at")
         if state in GovernmentVerificationRequest.Status.values:
             qs = qs.filter(status=state)
+        elif state != "all":
+            raise ValidationError({"status": "Choose pending, approved, rejected or all."})
         results = []
+        attempt_numbers = {}
         for item in qs:
+            attempt_numbers[item.user_id] = attempt_numbers.get(item.user_id, 0) + 1
             document_url = None
             if item.supporting_document_path:
                 try:
