@@ -334,6 +334,11 @@ class AdminVerificationDecisionView(APIView):
         if decision not in ("approve", "reject"):
             raise ValidationError({"decision": "Decision must be approve or reject."})
         with transaction.atomic():
+            applicant_id = get_object_or_404(
+                GovernmentVerificationRequest.objects.only("user_id"), pk=request_id
+            ).user_id
+            # Acquire locks in applicant-then-application order, matching submission serialization.
+            request.user.__class__.objects.select_for_update().get(pk=applicant_id)
             application = get_object_or_404(
                 GovernmentVerificationRequest.objects.select_for_update(of=("self",)).select_related("user", "department"),
                 pk=request_id,
@@ -396,6 +401,18 @@ class AdminVerificationDecisionView(APIView):
             else:
                 application.status = GovernmentVerificationRequest.Status.REJECTED
             application.save(update_fields=["department", "status", "reviewed_by", "reviewed_at", "review_note"])
+            if decision == "approve":
+                # A single verified identity must not retain other live pending applications.
+                for other in GovernmentVerificationRequest.objects.select_for_update().filter(
+                    user_id=application.user_id,
+                    status=GovernmentVerificationRequest.Status.PENDING,
+                ).exclude(pk=application.pk):
+                    other.status = GovernmentVerificationRequest.Status.REJECTED
+                    other.reviewed_by = request.user
+                    other.reviewed_at = application.reviewed_at
+                    other.review_note = f"Superseded by approved request {application.pk}."
+                    other.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+                    _audit(request, "government.application_superseded", other, {"approved_request_id": application.pk})
             _audit(request, f"government.application_{decision}d", application, {"department_name": application.department_name})
 
         return Response({"status": application.status, "review_note": application.review_note})
