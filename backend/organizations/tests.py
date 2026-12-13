@@ -305,3 +305,47 @@ class OrganizationFiveAttemptWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(OrganizationVerificationRequest.objects.filter(applicant=applicant).count(), 5)
 
+
+class OrganizationVerifiedAccountSubmissionTests(TestCase):
+    @patch("organizations.views.has_configured_superadmin", return_value=True)
+    def test_verified_organization_member_cannot_submit_another_application(self, _configured):
+        factory = APIRequestFactory()
+        applicant = User.objects.create_user(
+            username="verified-org-member@example.edu",
+            email="verified-org-member@example.edu",
+            password="not-a-real-password",
+        )
+        admin = User.objects.create_superuser(
+            username="verified-org-reviewer",
+            email="abhijeetsingh2305k@gmail.com",
+            password="not-a-real-password",
+        )
+        Profile.objects.create(user=applicant, occupation=Profile.Occupation.WORKING_PROFESSIONAL)
+        application = OrganizationVerificationRequest.objects.create(
+            applicant=applicant,
+            organization_type=Organization.Type.COLLEGE,
+            legal_name="Verified College Trust",
+            display_name="Verified College",
+            official_email="office@verified.example.edu",
+            contact_phone="+91 9876543210",
+            representative_name="Principal Verified",
+            representative_designation="Principal",
+            address="12 Verified College Road",
+            city="Gorakhpur",
+            state="Uttar Pradesh",
+            verification_data={"affiliating_university": "Example University", "affiliation_number": "AFF-VERIFIED"},
+            supporting_document_path="organization-applications/verified/registration.pdf",
+            authority_document_path="organization-applications/verified/authority.pdf",
+        )
+        approval = factory.post("/", {}, format="json")
+        force_authenticate(approval, user=admin)
+        approved = AdminOrganizationVerificationDecisionView.as_view()(approval, request_id=application.pk, decision="approve")
+        self.assertEqual(approved.status_code, 200)
+
+        submission = factory.post("/api/organizations/apply/", {}, format="multipart")
+        force_authenticate(submission, user=applicant)
+        response = OrganizationApplicationSubmitView.as_view()(submission)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(OrganizationVerificationRequest.objects.filter(applicant=applicant).count(), 1)
+
