@@ -1,4 +1,7 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -90,11 +93,15 @@ class GovernmentApplicationOccupationGateTests(TestCase):
 
 
 class GovernmentFiveAttemptWorkflowTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+
+    @patch.object(GovernmentApplicationSubmitView, "throttle_classes", [])
     @patch("government.application_views.has_configured_superadmin", return_value=True)
     @patch("government.application_views._upload_authorisation_document", side_effect=[
         f"applications/1/{index}.pdf" for index in range(1, 7)
     ])
-    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _upload, _configured):
+    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _upload, _configured, _throttles):
         from django.core.files.uploadedfile import SimpleUploadedFile
 
         cache.clear()
@@ -104,8 +111,6 @@ class GovernmentFiveAttemptWorkflowTests(TestCase):
             password="not-a-real-password",
         )
         Profile.objects.create(user=applicant, occupation=Profile.Occupation.GOVERNMENT_OFFICIAL)
-        view = GovernmentApplicationSubmitView()
-        view.throttle_classes = []
         payload = {
             "department_name": "District Disaster Management Authority",
             "applicant_name": "Test Official",
