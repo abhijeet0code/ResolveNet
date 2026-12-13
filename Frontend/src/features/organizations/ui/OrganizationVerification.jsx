@@ -190,10 +190,11 @@ export default function OrganizationVerification() {
 
         {loading ? <p className="text-sm text-text-secondary">Loading verification information…</p> : isAdmin ? (
           <section className="space-y-4">
-            <div className="flex items-center justify-between"><h2 className="font-semibold text-text-primary">Pending applications ({requests.length})</h2><button type="button" onClick={load} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-text-secondary"><RefreshCw size={14}/> Refresh</button></div>
-            {requests.length === 0 ? <div className="rounded-xl border border-border bg-surface p-6 text-sm text-text-secondary">There are no pending organization applications.</div> : requests.map((item) => (
+            <div className="flex items-center justify-between"><h2 className="font-semibold text-text-primary">Verification history ({requests.length})</h2><button type="button" onClick={load} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-text-secondary"><RefreshCw size={14}/> Refresh</button></div>
+            {requests.length === 0 ? <div className="rounded-xl border border-border bg-surface p-6 text-sm text-text-secondary">There are no organization applications.</div> : requests.map((item) => (
               <article key={item.id} className="space-y-4 rounded-xl border border-border bg-surface p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs uppercase tracking-wide text-text-muted">{item.organization_type}</p><h3 className="mt-1 text-base font-semibold text-text-primary">{item.display_name}</h3><p className="text-sm text-text-secondary">{item.legal_name}</p></div><span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-text-secondary"><Clock3 size={13}/> Pending</span></div>
+                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs uppercase tracking-wide text-text-muted">{item.organization_type}</p><h3 className="mt-1 text-base font-semibold text-text-primary">{item.display_name}</h3><p className="text-sm text-text-secondary">{item.legal_name}</p></div><span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs capitalize text-text-secondary"><Clock3 size={13}/> Attempt {item.attempt_number}/5 · {item.status}</span></div>
+                {item.review_note && <p className="rounded-lg border border-border bg-background p-3 text-xs text-text-secondary">Reviewer note: {item.review_note}{item.reviewed_by ? ` · Reviewed by ${item.reviewed_by}` : ""}</p>}
                 <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                   {[
                     ["Applicant account", item.applicant_email], ["Representative", item.representative_name],
@@ -216,10 +217,10 @@ export default function OrganizationVerification() {
                   {item.documents?.authority_document && <a href={item.documents.authority_document} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary underline underline-offset-4"><FileText size={14}/> Representative authority <ExternalLink size={13}/></a>}
                   {(!item.documents?.registration_document || !item.documents?.authority_document) && <span className="text-xs text-error">One or more private document links could not be generated. Do not approve until documents have been inspected.</span>}
                 </div>
-                <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+                {item.status === "pending" && <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
                   <button type="button" disabled={busyId === item.id} onClick={() => decide(item.id, "reject")} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-sm text-text-secondary disabled:opacity-50"><XCircle size={15}/> Reject</button>
                   <button type="button" disabled={busyId === item.id || !item.documents?.registration_document || !item.documents?.authority_document} onClick={() => decide(item.id, "approve")} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"><CheckCircle2 size={15}/> Approve organization</button>
-                </div>
+                </div>}
               </article>
             ))}
           </section>
