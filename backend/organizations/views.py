@@ -333,6 +333,11 @@ class AdminOrganizationVerificationDecisionView(APIView):
         if decision not in ("approve", "reject"):
             raise ValidationError({"decision": "Decision must be approve or reject."})
         with transaction.atomic():
+            applicant_id = get_object_or_404(
+                OrganizationVerificationRequest.objects.only("applicant_id"), pk=request_id
+            ).applicant_id
+            # Lock applicant first to serialize with new submissions and other approvals.
+            request.user.__class__.objects.select_for_update().get(pk=applicant_id)
             item = get_object_or_404(
                 OrganizationVerificationRequest.objects.select_for_update().select_related("applicant"),
                 pk=request_id,
@@ -382,6 +387,18 @@ class AdminOrganizationVerificationDecisionView(APIView):
             else:
                 item.status = OrganizationVerificationRequest.Status.REJECTED
             item.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+            if decision == "approve":
+                # Once one application is approved, close all other pending attempts for this identity.
+                for other in OrganizationVerificationRequest.objects.select_for_update().filter(
+                    applicant_id=item.applicant_id,
+                    status=OrganizationVerificationRequest.Status.PENDING,
+                ).exclude(pk=item.pk):
+                    other.status = OrganizationVerificationRequest.Status.REJECTED
+                    other.reviewed_by = request.user
+                    other.reviewed_at = item.reviewed_at
+                    other.review_note = f"Superseded by approved request {item.pk}."
+                    other.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+                    _audit(request, "organization.application_superseded", other, {"approved_request_id": str(item.pk)})
             _audit(request, f"organization.application_{decision}d", item, {
                 "organization_type": item.organization_type, "display_name": item.display_name,
             })
