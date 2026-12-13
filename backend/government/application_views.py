@@ -141,10 +141,10 @@ class GovernmentApplicationSubmitView(APIView):
                 {"detail": "Government verification is temporarily unavailable because no designated active Super Admin is configured."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists():
-            raise ValidationError({"detail": "This account already has an active government membership."})
-        if GovernmentVerificationRequest.objects.filter(user=request.user, status=GovernmentVerificationRequest.Status.PENDING).exists():
-            raise ValidationError({"detail": "You already have a pending verification request."})
+        if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists() or GovernmentVerificationRequest.objects.filter(
+            user=request.user, status=GovernmentVerificationRequest.Status.APPROVED
+        ).exists():
+            raise ValidationError({"detail": "This account is already verified and cannot submit another application."})
 
         department_name = str(request.data.get("department_name", "")).strip()
         applicant_name = str(request.data.get("applicant_name", "")).strip()
