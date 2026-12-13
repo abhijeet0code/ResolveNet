@@ -86,7 +86,7 @@
   border-radius: 48% 52% 0 0 / 5% 5% 0 0;
   animation: resolvenet-liquid-fill 5s linear forwards;
 }
-.resolvenet-toast-body { font-size: 14px; font-weight: 500; }
+.resolvenet-toast-body { position: relative; z-index: 1; font-size: 14px; font-weight: 500; }
 @keyframes resolvenet-liquid-fill {
   0% { transform: scaleY(0); }
   100% { transform: scaleY(1); }
