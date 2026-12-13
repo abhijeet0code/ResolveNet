@@ -298,7 +298,10 @@ class AdminOrganizationVerificationQueueView(APIView):
                 "representative_designation": item.representative_designation, "address": item.address,
                 "city": item.city, "state": item.state, "country": item.country,
                 "verification_data": item.verification_data, "documents": documents,
-                "status": item.status, "created_at": item.created_at,
+                "status": item.status, "attempt_number": attempt_numbers[item.applicant_id],
+                "created_at": item.created_at, "reviewed_at": item.reviewed_at,
+                "reviewed_by": item.reviewed_by.email if item.reviewed_by else None,
+                "review_note": item.review_note,
             })
         return Response(results)
 
