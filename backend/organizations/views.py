@@ -199,26 +199,46 @@ class OrganizationApplicationSubmitView(APIView):
 
         try:
             with transaction.atomic():
+                # Serialize submissions per applicant so parallel requests cannot exceed five attempts.
+                request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+                if OrganizationMembership.objects.filter(user=request.user, is_active=True).exists():
+                    raise ValidationError({"detail": "This account already represents a verified organization."})
+                attempts = OrganizationVerificationRequest.objects.filter(applicant=request.user).count()
+                if attempts >= 5:
+                    raise ValidationError({"detail": "You have used all five organization verification attempts."})
                 application = OrganizationVerificationRequest.objects.create(
                     applicant=request.user,
                     supporting_document_path=registration_path,
                     authority_document_path=authority_path,
                     **cleaned,
                 )
+                attempt_number = attempts + 1
                 _audit(request, "organization.application_submitted", application, {
                     "organization_type": application.organization_type,
                     "display_name": application.display_name,
+                    "attempt": attempt_number,
                 })
-        except IntegrityError as exc:
+        except Exception:
             for path in (registration_path, authority_path):
                 try:
                     supabase.storage.from_(PRIVATE_BUCKET).remove([path])
                 except Exception:
                     pass
-            if OrganizationVerificationRequest.objects.filter(applicant=request.user, status="pending").exists():
-                raise ValidationError({"detail": "You already have a pending organization verification request."}) from exc
             raise
-        return Response({"id": str(application.pk), "status": application.status}, status=status.HTTP_201_CREATED)
+
+        from government.notifications import notify_verification_admins
+        transaction.on_commit(lambda: notify_verification_admins(
+            "New organization verification application",
+            f"An organization verification application (attempt {attempt_number}/5) was submitted by "
+            f"{application.representative_name} ({request.user.email}) for {application.display_name}. "
+            f"Review request ID: {application.pk}. Sign in to the ResolveNet admin dashboard to review it."
+        ))
+        return Response({
+            "id": str(application.pk),
+            "status": application.status,
+            "attempt_number": attempt_number,
+            "attempts_remaining": 5 - attempt_number,
+        }, status=status.HTTP_201_CREATED)
 
 
 class MyOrganizationApplicationView(APIView):
