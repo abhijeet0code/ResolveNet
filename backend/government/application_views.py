@@ -249,6 +249,21 @@ class GovernmentMyApplicationStatusView(APIView):
         ))
         attempts = len(applications)
         latest = applications[0] if applications else None
+        latest_application = request.user.government_verification_requests.order_by("-created_at").first()
+        latest_form = None
+        if latest_application:
+            latest_form = {
+                "applicant_name": latest_application.applicant_name,
+                "department_name": latest_application.department_name,
+                "official_email": latest_application.official_email,
+                "phone": latest_application.phone,
+                "designation": latest_application.designation,
+                "office_address": latest_application.office_address,
+                "district": latest_application.district,
+                "state": latest_application.state,
+                "jurisdiction": latest_application.jurisdiction,
+                "reason": latest_application.reason,
+            }
         return Response({
             "status": latest["status"] if latest else "not_submitted",
             "created_at": latest["created_at"] if latest else None,
@@ -257,6 +272,7 @@ class GovernmentMyApplicationStatusView(APIView):
             "attempt_count": attempts,
             "attempts_remaining": max(0, 5 - attempts),
             "history": applications,
+            "latest_application": latest_form,
             "verified": DepartmentMembership.objects.filter(user=request.user, is_active=True).exists(),
         })
 
