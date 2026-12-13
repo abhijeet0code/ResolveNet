@@ -177,3 +177,29 @@ class GovernmentVerifiedAccountSubmissionTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(GovernmentVerificationRequest.objects.filter(user=applicant).count(), 1)
 
+
+class GovernmentApprovalSupersedesPendingTests(TestCase):
+    def test_approval_closes_other_pending_attempts_for_the_same_applicant(self):
+        factory = APIRequestFactory()
+        applicant = User.objects.create_user(username="multi-attempt-official", email="multi-official@example.gov.in", password="not-a-real-password")
+        admin = User.objects.create_superuser(username="multi-reviewer", email="abhijeetsingh2305k@gmail.com", password="not-a-real-password")
+        Profile.objects.create(user=applicant, occupation=Profile.Occupation.GOVERNMENT_OFFICIAL)
+        department = Department.objects.create(name="Roads Department", slug="roads-department")
+        first = GovernmentVerificationRequest.objects.create(
+            user=applicant, department_name="Roads Department", department=department,
+            official_email="roads@example.gov.in", phone="+91 9876543210", designation="Officer",
+            supporting_document_path="applications/roads/first.pdf",
+        )
+        second = GovernmentVerificationRequest.objects.create(
+            user=applicant, department_name="Roads Department Updated",
+            official_email="roads2@example.gov.in", phone="+91 9876543211", designation="Officer",
+            supporting_document_path="applications/roads/second.pdf",
+        )
+        request = factory.post("/", {}, format="json")
+        force_authenticate(request, user=admin)
+        response = AdminVerificationDecisionView.as_view()(request, request_id=first.pk, decision="approve")
+        self.assertEqual(response.status_code, 200)
+        second.refresh_from_db()
+        self.assertEqual(second.status, GovernmentVerificationRequest.Status.REJECTED)
+        self.assertIn(str(first.pk), second.review_note)
+
