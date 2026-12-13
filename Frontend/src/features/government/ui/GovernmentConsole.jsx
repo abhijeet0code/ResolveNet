@@ -26,6 +26,7 @@ export default function GovernmentConsole() {
   const [document, setDocument] = useState(null);
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState(null);
+  const [reviewNotes, setReviewNotes] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -85,7 +86,7 @@ export default function GovernmentConsole() {
     setBusyId(id);
     try {
       await axiosInstance.post(`/api/government/admin/verification-requests/${id}/${decision}/`, {
-        review_note: decision === "approve" ? "Authorisation document reviewed and affiliation verified." : "Unable to verify the submitted government affiliation.",
+        review_note: reviewNotes[id]?.trim() || (decision === "approve" ? "Authorisation document reviewed and affiliation verified." : "Unable to verify the submitted government affiliation."),
       });
       await load();
       setNotice(`Application ${decision === "approve" ? "approved" : "rejected"}.`);
@@ -140,9 +141,12 @@ export default function GovernmentConsole() {
                     {item.reason && <p className="text-sm text-text-secondary">{item.reason}</p>}
                     {item.document_url ? <a href={item.document_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">View authorisation document <ExternalLink size={14}/></a> : <p className="text-sm text-error">Document link unavailable. Check private storage configuration.</p>}
                   </div>
-                  {item.status === "pending" && <div className="flex gap-2 shrink-0">
+                  {item.status === "pending" && <div className="space-y-2 shrink-0 lg:w-64">
+                    <textarea rows={3} maxLength={500} value={reviewNotes[item.id] || ""} onChange={(event) => setReviewNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Reviewer note or required corrections…" className={inputClass + " min-w-56"}/>
+                    <div className="flex flex-wrap gap-2">
                     <button disabled={busyId === item.id || !item.document_url} onClick={() => decide(item.id, "approve")} className="inline-flex items-center gap-1.5 rounded-lg bg-primary text-white px-4 py-2 text-sm disabled:opacity-50"><CheckCircle2 size={15}/> Approve</button>
                     <button disabled={busyId === item.id} onClick={() => decide(item.id, "reject")} className="inline-flex items-center gap-1.5 rounded-lg border border-border text-text-primary px-4 py-2 text-sm disabled:opacity-50"><XCircle size={15}/> Reject</button>
+                    </div>
                   </div>}
                 </div>
               </article>
