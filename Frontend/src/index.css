@@ -63,3 +63,36 @@
   --radius-lg: 1rem;               /* 16px */
   --radius-xl: 1.5rem;             /* 24px */
 }
+
+/* ResolveNet global notifications: a restrained cream/green toast with a five-second liquid fill. */
+.resolvenet-toast {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #D9DDD3;
+  border-radius: 12px;
+  background: #FFFFFF;
+  color: #1F2E24;
+  box-shadow: 0 12px 32px rgb(31 46 36 / 12%);
+}
+.resolvenet-toast::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 4px;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: linear-gradient(90deg, #556B2F, #8FA66A, #556B2F);
+  border-radius: 0 100% 100% 0;
+  animation: resolvenet-liquid-fill 5s linear forwards;
+}
+.resolvenet-toast-body { font-size: 14px; font-weight: 500; }
+@keyframes resolvenet-liquid-fill {
+  0% { transform: scaleX(0); }
+  100% { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .resolvenet-toast::after { animation-duration: 5s; }
+}

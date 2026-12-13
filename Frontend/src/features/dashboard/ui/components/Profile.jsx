@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { toast } from "react-toastify";
 import { useSelector } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -51,13 +52,11 @@ const Profile = () => {
   const [governmentProfile, setGovernmentProfile] = useState(null);
   const [organization, setOrganization] = useState(null);
 
-  // Clear one-time success notices so profile updates do not leave a permanent banner.
+  // Show profile-save feedback as a short-lived global toast, never as a banner over the profile.
   useEffect(() => {
     if (!location.state?.notice) return undefined;
-    const timeoutId = window.setTimeout(() => {
-      navigate(location.pathname, { replace: true, state: null });
-    }, 5000);
-    return () => window.clearTimeout(timeoutId);
+    toast.success(location.state.notice, { toastId: `profile-notice-${location.key}` });
+    navigate(location.pathname, { replace: true, state: null });
   }, [location.key, location.pathname, location.state, navigate]);
 
   useEffect(() => {
@@ -140,7 +139,6 @@ const Profile = () => {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-3xl mx-auto px-4 pt-6 sm:px-6 sm:pt-8">
-        {location.state?.notice && <div role="status" className="mt-5 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">{location.state.notice}</div>}
         {/* Profile identity stays in normal document flow to prevent header overlap. */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="relative inline-flex shrink-0">
