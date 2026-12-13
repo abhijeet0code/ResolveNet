@@ -89,6 +89,7 @@ export default function OrganizationVerification() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState("");
+  const [reviewNotes, setReviewNotes] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -157,9 +158,9 @@ export default function OrganizationVerification() {
     setError("");
     try {
       await axiosInstance.post(`/api/organizations/admin/verification-requests/${id}/${decision}/`, {
-        review_note: decision === "approve"
+        review_note: reviewNotes[id]?.trim() || (decision === "approve"
           ? "Identity, registration evidence and representative authority reviewed."
-          : "The submitted organization identity or representative authority could not be verified.",
+          : "The submitted organization identity or representative authority could not be verified."),
       });
       await load();
       setNotice(`Application ${decision === "approve" ? "approved" : "rejected"}.`);
@@ -221,9 +222,12 @@ export default function OrganizationVerification() {
                   {item.documents?.authority_document && <a href={item.documents.authority_document} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary underline underline-offset-4"><FileText size={14}/> Representative authority <ExternalLink size={13}/></a>}
                   {(!item.documents?.registration_document || !item.documents?.authority_document) && <span className="text-xs text-error">One or more private document links could not be generated. Do not approve until documents have been inspected.</span>}
                 </div>
-                {item.status === "pending" && <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+                {item.status === "pending" && <div className="space-y-2 border-t border-border pt-3">
+                  <textarea rows={3} maxLength={500} value={reviewNotes[item.id] || ""} onChange={(event) => setReviewNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Reviewer note or required corrections…" className={inputClass}/>
+                  <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" disabled={busyId === item.id} onClick={() => decide(item.id, "reject")} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-sm text-text-secondary disabled:opacity-50"><XCircle size={15}/> Reject</button>
                   <button type="button" disabled={busyId === item.id || !item.documents?.registration_document || !item.documents?.authority_document} onClick={() => decide(item.id, "approve")} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"><CheckCircle2 size={15}/> Approve organization</button>
+                  </div>
                 </div>}
               </article>
             ))}
