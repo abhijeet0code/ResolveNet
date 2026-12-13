@@ -97,11 +97,12 @@ class GovernmentFiveAttemptWorkflowTests(TestCase):
         self.factory = APIRequestFactory()
 
     @patch.object(GovernmentApplicationSubmitView, "throttle_classes", [])
+    @patch("government.application_views.supabase")
     @patch("government.application_views.has_configured_superadmin", return_value=True)
     @patch("government.application_views._upload_authorisation_document", side_effect=[
         f"applications/1/{index}.pdf" for index in range(1, 7)
     ])
-    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _upload, _configured, _throttles):
+    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _upload, _configured, _storage, _throttles):
         from django.core.files.uploadedfile import SimpleUploadedFile
 
         cache.clear()
