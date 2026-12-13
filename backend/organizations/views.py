@@ -250,6 +250,25 @@ class MyOrganizationApplicationView(APIView):
         ))
         latest = history[0] if history else None
         attempts = len(history)
+        latest_application = request.user.organization_verification_requests.order_by("-created_at").first()
+        latest_form = None
+        if latest_application:
+            latest_form = {
+                "organization_type": latest_application.organization_type,
+                "legal_name": latest_application.legal_name,
+                "display_name": latest_application.display_name,
+                "registration_number": latest_application.registration_number,
+                "official_website": latest_application.official_website,
+                "official_email": latest_application.official_email,
+                "contact_phone": latest_application.contact_phone,
+                "representative_name": latest_application.representative_name,
+                "representative_designation": latest_application.representative_designation,
+                "address": latest_application.address,
+                "city": latest_application.city,
+                "state": latest_application.state,
+                "country": latest_application.country,
+                "verification_data": latest_application.verification_data,
+            }
         return Response({
             "id": str(latest["id"]) if latest else None,
             "status": latest["status"] if latest else "not_submitted",
@@ -260,6 +279,7 @@ class MyOrganizationApplicationView(APIView):
             "attempts_remaining": max(0, 5 - attempts),
             "verified": OrganizationMembership.objects.filter(user=request.user, is_active=True).exists(),
             "history": history,
+            "latest_application": latest_form,
         })
 
 
