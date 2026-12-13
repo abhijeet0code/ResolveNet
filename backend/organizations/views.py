@@ -269,11 +269,14 @@ class AdminOrganizationVerificationQueueView(APIView):
     def get(self, request):
         state = request.query_params.get("status", "pending")
         qs = OrganizationVerificationRequest.objects.select_related("applicant").order_by("created_at")
-        if state not in OrganizationVerificationRequest.Status.values:
-            raise ValidationError({"status": "Choose pending, approved, rejected or withdrawn."})
-        qs = qs.filter(status=state)
+        if state in OrganizationVerificationRequest.Status.values:
+            qs = qs.filter(status=state)
+        elif state != "all":
+            raise ValidationError({"status": "Choose pending, approved, rejected, withdrawn or all."})
         results = []
+        attempt_numbers = {}
         for item in qs:
+            attempt_numbers[item.applicant_id] = attempt_numbers.get(item.applicant_id, 0) + 1
             documents = {}
             for label, path in (("registration_document", item.supporting_document_path),
                                 ("authority_document", item.authority_document_path)):
