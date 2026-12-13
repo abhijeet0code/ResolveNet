@@ -245,11 +245,22 @@ class MyOrganizationApplicationView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        item = request.user.organization_verification_requests.order_by("-created_at").first()
-        if item is None:
-            return Response({"status": "not_submitted"})
-        return Response({"id": str(item.pk), "status": item.status, "created_at": item.created_at,
-                         "reviewed_at": item.reviewed_at, "review_note": item.review_note})
+        history = list(request.user.organization_verification_requests.order_by("-created_at").values(
+            "id", "display_name", "organization_type", "status", "created_at", "reviewed_at", "review_note"
+        ))
+        latest = history[0] if history else None
+        attempts = len(history)
+        return Response({
+            "id": str(latest["id"]) if latest else None,
+            "status": latest["status"] if latest else "not_submitted",
+            "created_at": latest["created_at"] if latest else None,
+            "reviewed_at": latest["reviewed_at"] if latest else None,
+            "review_note": latest["review_note"] if latest else "",
+            "attempt_count": attempts,
+            "attempts_remaining": max(0, 5 - attempts),
+            "verified": OrganizationMembership.objects.filter(user=request.user, is_active=True).exists(),
+            "history": history,
+        })
 
 
 class AdminOrganizationVerificationQueueView(APIView):
