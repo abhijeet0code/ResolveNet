@@ -54,8 +54,9 @@ class GovernmentVerificationRequest(models.Model):
 
     class Meta:
         ordering = ["created_at"]
-        constraints = [
-            models.UniqueConstraint(fields=["user"], condition=Q(status="pending"), name="one_pending_gov_request_per_user")
+        indexes = [
+            models.Index(fields=["user", "created_at"], name="gov_req_user_created_idx"),
+            models.Index(fields=["status", "created_at"], name="gov_req_status_created_idx"),
         ]
 
     def __str__(self):
