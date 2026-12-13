@@ -38,6 +38,7 @@ export default function GovernmentConsole() {
       } else if (isGovernmentApplicant) {
         const res = await axiosInstance.get("/api/government/my-application/");
         setApplication(res.data);
+        if (res.data.latest_application) setForm((current) => ({ ...current, ...res.data.latest_application }));
       } else if (isOfficial) {
         const [stats, complaints] = await Promise.all([
           axiosInstance.get("/api/government/dashboard/"),
@@ -71,8 +72,7 @@ export default function GovernmentConsole() {
       setNotice(`Government verification attempt ${submitted.data.attempt_number}/5 submitted. You can submit corrections while attempts remain.`);
       const latest = await axiosInstance.get("/api/government/my-application/");
       setApplication(latest.data);
-      setForm({ applicant_name: "", department_name: "", official_email: "", phone: "", designation: "", office_address: "", district: "", state: "", jurisdiction: "", reason: "" });
-      setDocument(null);
+      if (latest.data.latest_application) setForm((current) => ({ ...current, ...latest.data.latest_application }));
     } catch (error) {
       const payload = error.response?.data;
       setNotice(payload?.detail || payload?.supporting_document?.[0] || payload?.department_name?.[0] || "Unable to submit the request. Check the details and try again.");
