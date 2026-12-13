@@ -139,3 +139,41 @@ class GovernmentFiveAttemptWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(GovernmentVerificationRequest.objects.filter(user=applicant).count(), 5)
 
+
+class GovernmentVerifiedAccountSubmissionTests(TestCase):
+    @patch("government.application_views.has_configured_superadmin", return_value=True)
+    def test_verified_official_cannot_submit_another_application(self, _configured):
+        factory = APIRequestFactory()
+        applicant = User.objects.create_user(
+            username="verified-official@example.gov.in",
+            email="verified-official@example.gov.in",
+            password="not-a-real-password",
+        )
+        admin = User.objects.create_superuser(
+            username="verified-reviewer",
+            email="abhijeetsingh2305k@gmail.com",
+            password="not-a-real-password",
+        )
+        Profile.objects.create(user=applicant, occupation=Profile.Occupation.GOVERNMENT_OFFICIAL)
+        department = Department.objects.create(name="Verified Department", slug="verified-department")
+        application = GovernmentVerificationRequest.objects.create(
+            user=applicant,
+            department=department,
+            department_name=department.name,
+            official_email="verified@example.gov.in",
+            phone="+91 9876543210",
+            designation="Officer",
+            supporting_document_path="applications/verified/authority.pdf",
+        )
+        approval = factory.post("/", {}, format="json")
+        force_authenticate(approval, user=admin)
+        approved = AdminVerificationDecisionView.as_view()(approval, request_id=application.pk, decision="approve")
+        self.assertEqual(approved.status_code, 200)
+
+        submission = factory.post("/api/government/apply/", {}, format="multipart")
+        force_authenticate(submission, user=applicant)
+        response = GovernmentApplicationSubmitView.as_view()(submission)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(GovernmentVerificationRequest.objects.filter(user=applicant).count(), 1)
+
