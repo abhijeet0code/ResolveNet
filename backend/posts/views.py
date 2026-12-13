@@ -195,14 +195,17 @@ class PostCreateView(APIView):
             if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
                 raise ValidationError({"location": "Latitude must be between -90 and 90 and longitude between -180 and 180."})
 
-        department = get_object_or_404(
-            Department.objects.filter(
-                is_active=True,
-                memberships__is_active=True,
-                memberships__user__is_active=True,
-            ).distinct(),
-            pk=request.data.get("department"),
-        )
+        department = None
+        department_id = request.data.get("department")
+        if department_id not in (None, ""):
+            department = get_object_or_404(
+                Department.objects.filter(
+                    is_active=True,
+                    memberships__is_active=True,
+                    memberships__user__is_active=True,
+                ).distinct(),
+                pk=department_id,
+            )
 
         post = None
         uploaded_paths = []
@@ -219,12 +222,14 @@ class PostCreateView(APIView):
                     longitude=longitude,
                 )
 
-                # The server creates the assignment; clients cannot set its status.
-                PostDepartmentAssignment.objects.create(
-                    post=post,
-                    department=department,
-                    assigned_by=request.user,
-                )
+                # Department routing is optional at intake. If supplied, the server
+                # validates the target against active, verified department memberships.
+                if department is not None:
+                    PostDepartmentAssignment.objects.create(
+                        post=post,
+                        department=department,
+                        assigned_by=request.user,
+                    )
 
                 for position, (image, extension) in enumerate(zip(images, extensions)):
                     image_path = (
@@ -253,22 +258,23 @@ class PostCreateView(APIView):
             raise
 
         # Notify the department mailbox and every currently authorised official.
-        recipients = list(
-            DepartmentMembership.objects.filter(
-                department=department, is_active=True, user__is_active=True
-            ).values_list("user__email", flat=True)
-        )
-        if department.notification_email:
-            recipients.append(department.notification_email)
-        recipients = list(dict.fromkeys(email for email in recipients if email))
-        if recipients:
-            send_mail(
-                "ResolveNet: new complaint assigned to your department",
-                f"A new complaint has been registered for {department.name}. Complaint ID: {post.pk}",
-                settings.DEFAULT_FROM_EMAIL,
-                recipients,
-                fail_silently=True,
+        if department is not None:
+            recipients = list(
+                DepartmentMembership.objects.filter(
+                    department=department, is_active=True, user__is_active=True
+                ).values_list("user__email", flat=True)
             )
+            if department.notification_email:
+                recipients.append(department.notification_email)
+            recipients = list(dict.fromkeys(email for email in recipients if email))
+            if recipients:
+                send_mail(
+                    "ResolveNet: new complaint assigned to your department",
+                    f"A new complaint has been registered for {department.name}. Complaint ID: {post.pk}",
+                    settings.DEFAULT_FROM_EMAIL,
+                    recipients,
+                    fail_silently=True,
+                )
 
         serializer = PostSerializer(post, context={"request": request})
         return Response(serializer.data, status=status.HTTP_201_CREATED)
