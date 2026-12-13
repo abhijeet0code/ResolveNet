@@ -265,7 +265,7 @@ class OrganizationFiveAttemptWorkflowTests(TestCase):
         f"organization-applications/1/{index}.pdf" for index in range(1, 13)
     ])
     @patch("organizations.views.supabase")
-    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _storage, _store, _configured, _throttles):
+    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _storage, _store, _configured):
         cache.clear()
         applicant = User.objects.create_user(
             username="five-attempt-principal@example.edu",
