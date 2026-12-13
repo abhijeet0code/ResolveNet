@@ -99,7 +99,7 @@ export default function OrganizationVerification() {
     }
     try {
       if (isAdmin) {
-        const response = await axiosInstance.get("/api/organizations/admin/verification-requests/?status=pending");
+        const response = await axiosInstance.get("/api/organizations/admin/verification-requests/?status=all");
         setRequests(response.data);
       } else {
         const response = await axiosInstance.get("/api/organizations/my-application/");
@@ -133,9 +133,14 @@ export default function OrganizationVerification() {
     setError("");
     setNotice("");
     try {
-      await axiosInstance.post("/api/organizations/apply/", data);
-      setNotice("Application submitted. Organization features remain unavailable until a ResolveNet Super Admin approves it.");
-      setApplication({ status: "pending" });
+      const submitted = await axiosInstance.post("/api/organizations/apply/", data);
+      setNotice(`Application attempt ${submitted.data.attempt_number}/5 submitted. You may submit a corrected application while attempts remain.`);
+      const latest = await axiosInstance.get("/api/organizations/my-application/");
+      setApplication(latest.data);
+      setForm(initialForm);
+      setEvidence({});
+      setRegistrationDocument(null);
+      setAuthorityDocument(null);
     } catch (requestError) {
       setError(messageFrom(requestError));
     } finally {
@@ -152,7 +157,7 @@ export default function OrganizationVerification() {
           ? "Identity, registration evidence and representative authority reviewed."
           : "The submitted organization identity or representative authority could not be verified.",
       });
-      setRequests((current) => current.filter((item) => item.id !== id));
+      await load();
       setNotice(`Application ${decision === "approve" ? "approved" : "rejected"}.`);
     } catch (requestError) {
       setError(messageFrom(requestError));
@@ -218,12 +223,18 @@ export default function OrganizationVerification() {
               </article>
             ))}
           </section>
-        ) : application && application.status !== "not_submitted" ? (
+        ) : application?.verified || application?.attempts_remaining === 0 ? (
           <section className="rounded-xl border border-border bg-surface p-6">
-            <div className="flex items-center gap-2 text-text-primary"><Clock3 size={18}/><h2 className="font-semibold">Application status: {application.status}</h2></div>
-            <p className="mt-2 text-sm text-text-secondary">{application.status === "pending" ? "Your application is awaiting manual review. Organization capabilities will appear only after approval." : application.review_note || "Your application has been reviewed."}</p>
+            <div className="flex items-center gap-2 text-text-primary"><ShieldCheck size={18}/><h2 className="font-semibold">Organization verification approved</h2></div>
+            <p className="mt-2 text-sm text-text-secondary">This account already represents a verified organization. New verification submissions are disabled.</p>
           </section>
         ) : (
+          <>
+          {application?.history?.length > 0 && <section className="rounded-xl border border-border bg-surface p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-text-primary">Submission history</h2><span className="text-xs text-text-secondary">{application.attempt_count}/5 attempts used · {application.attempts_remaining} remaining</span></div>
+            {application.history.map((item, index) => <div key={item.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3 text-sm"><div><p className="font-medium text-text-primary">Attempt {application.attempt_count - index}: {item.display_name || "Organization application"}</p><p className="text-xs text-text-muted">{new Date(item.created_at).toLocaleString()} · {item.status}</p>{item.review_note && <p className="mt-1 text-xs text-text-secondary">Reviewer note: {item.review_note}</p>}</div><span className="text-xs capitalize text-text-secondary">{item.status}</span></div>)}
+            <p className="text-xs text-text-muted">You can submit a corrected application even if an earlier attempt is still awaiting review. Once verified, further submissions are disabled.</p>
+          </section>}
           <form onSubmit={submit} className="space-y-6 rounded-xl border border-border bg-surface p-5 sm:p-6">
             <section className="space-y-4">
               <h2 className="font-semibold text-text-primary">Organization details</h2>
@@ -260,6 +271,7 @@ export default function OrganizationVerification() {
             <div className="rounded-lg border border-border bg-background p-3 text-xs leading-5 text-text-secondary"><ShieldCheck size={15} className="mr-1 inline"/> Submitting this form does not verify the organization. ResolveNet will manually review the evidence. False claims or unauthorized representation can result in rejection and account restrictions.</div>
             <div className="flex justify-end"><button type="submit" disabled={submitting} className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50">{submitting ? "Submitting application…" : "Submit for verification"}</button></div>
           </form>
+          </>
         )}
       </div>
     </main>
