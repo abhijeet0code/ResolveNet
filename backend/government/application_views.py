@@ -244,13 +244,20 @@ class GovernmentMyApplicationStatusView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        application = request.user.government_verification_requests.order_by("-created_at").first()
-        if application is None:
-            return Response({"status": "not_submitted"})
+        applications = list(request.user.government_verification_requests.order_by("-created_at").values(
+            "id", "department_name", "status", "created_at", "reviewed_at", "review_note"
+        ))
+        attempts = len(applications)
+        latest = applications[0] if applications else None
         return Response({
-            "status": application.status,
-            "created_at": application.created_at,
-            "reviewed_at": application.reviewed_at,
+            "status": latest["status"] if latest else "not_submitted",
+            "created_at": latest["created_at"] if latest else None,
+            "reviewed_at": latest["reviewed_at"] if latest else None,
+            "review_note": latest["review_note"] if latest else "",
+            "attempt_count": attempts,
+            "attempts_remaining": max(0, 5 - attempts),
+            "history": applications,
+            "verified": DepartmentMembership.objects.filter(user=request.user, is_active=True).exists(),
         })
 
 
