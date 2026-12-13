@@ -349,3 +349,37 @@ class OrganizationVerifiedAccountSubmissionTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(OrganizationVerificationRequest.objects.filter(applicant=applicant).count(), 1)
 
+
+class OrganizationApprovalSupersedesPendingTests(TestCase):
+    def test_approval_closes_other_pending_attempts_for_the_same_applicant(self):
+        factory = APIRequestFactory()
+        applicant = User.objects.create_user(username="multi-org-applicant", email="multi-org@example.edu", password="not-a-real-password")
+        admin = User.objects.create_superuser(username="multi-org-reviewer", email="abhijeetsingh2305k@gmail.com", password="not-a-real-password")
+        first = OrganizationVerificationRequest.objects.create(
+            applicant=applicant, organization_type=Organization.Type.COLLEGE,
+            legal_name="Multi Attempt College Trust", display_name="Multi Attempt College",
+            official_email="office@example.edu", contact_phone="+91 9876543210",
+            representative_name="Principal", representative_designation="Principal",
+            address="12 College Road", city="Gorakhpur", state="Uttar Pradesh",
+            verification_data={"affiliating_university": "Example University", "affiliation_number": "MULTI-1"},
+            supporting_document_path="organization-applications/first/registration.pdf",
+            authority_document_path="organization-applications/first/authority.pdf",
+        )
+        second = OrganizationVerificationRequest.objects.create(
+            applicant=applicant, organization_type=Organization.Type.COLLEGE,
+            legal_name="Multi Attempt College Trust", display_name="Multi Attempt College Corrected",
+            official_email="office@example.edu", contact_phone="+91 9876543210",
+            representative_name="Principal", representative_designation="Principal",
+            address="12 College Road", city="Gorakhpur", state="Uttar Pradesh",
+            verification_data={"affiliating_university": "Example University", "affiliation_number": "MULTI-1"},
+            supporting_document_path="organization-applications/second/registration.pdf",
+            authority_document_path="organization-applications/second/authority.pdf",
+        )
+        request = factory.post("/", {}, format="json")
+        force_authenticate(request, user=admin)
+        response = AdminOrganizationVerificationDecisionView.as_view()(request, request_id=first.pk, decision="approve")
+        self.assertEqual(response.status_code, 200)
+        second.refresh_from_db()
+        self.assertEqual(second.status, OrganizationVerificationRequest.Status.REJECTED)
+        self.assertIn(str(first.pk), second.review_note)
+
