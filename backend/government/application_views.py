@@ -186,6 +186,13 @@ class GovernmentApplicationSubmitView(APIView):
         document_path = _upload_authorisation_document(request.FILES.get("supporting_document"), request.user.pk)
         try:
             with transaction.atomic():
+                # Lock the applicant row so concurrent requests cannot exceed the five-attempt limit.
+                request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+                if DepartmentMembership.objects.filter(user=request.user, is_active=True).exists():
+                    raise ValidationError({"detail": "This account is already verified and cannot submit another application."})
+                attempts = GovernmentVerificationRequest.objects.filter(user=request.user).count()
+                if attempts >= 5:
+                    raise ValidationError({"detail": "You have used all five government verification attempts."})
                 application = GovernmentVerificationRequest.objects.create(
                     user=request.user,
                     department_name=department_name,
@@ -200,25 +207,34 @@ class GovernmentApplicationSubmitView(APIView):
                     reason=reason,
                     supporting_document_path=document_path,
                 )
+                attempt_number = attempts + 1
                 _audit(request, "government.application_submitted", application, {
                     "department_name": department_name,
                     "district": district,
                     "state": state_name,
+                    "attempt": attempt_number,
                 })
-        except Exception as exc:
+        except Exception:
             try:
                 supabase.storage.from_(PRIVATE_DOCUMENT_BUCKET).remove([document_path])
             except Exception:
                 pass
-            if isinstance(exc, IntegrityError) and GovernmentVerificationRequest.objects.filter(
-                user=request.user, status=GovernmentVerificationRequest.Status.PENDING
-            ).exists():
-                raise ValidationError({"detail": "You already have a pending verification request."})
             raise
 
-        # The protected Government Workspace queue is the notification inbox.
-        # No administrator or applicant email configuration is required.
-        return Response({"id": application.id, "status": application.status, "message": "Your request has been submitted for manual review."}, status=status.HTTP_201_CREATED)
+        from .notifications import notify_verification_admins
+        transaction.on_commit(lambda: notify_verification_admins(
+            "New government verification application",
+            f"A government verification application (attempt {attempt_number}/5) was submitted by "
+            f"{application.applicant_name} ({request.user.email}) for {application.department_name}. "
+            f"Review request ID: {application.pk}. Sign in to the ResolveNet admin dashboard to review it."
+        ))
+        return Response({
+            "id": application.id,
+            "status": application.status,
+            "attempt_number": attempt_number,
+            "attempts_remaining": 5 - attempt_number,
+            "message": "Your request has been submitted for manual review.",
+        }, status=status.HTTP_201_CREATED)
 
 
 class GovernmentMyApplicationStatusView(APIView):
