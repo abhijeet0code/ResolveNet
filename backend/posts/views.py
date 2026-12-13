@@ -61,6 +61,36 @@ def get_visible_post(post_id, user):
     return post
 
 
+def annotate_feed_queryset(queryset, user):
+    """Annotate engagement and viewer state once for feed, profile and saved-post pages."""
+    return queryset.annotate(
+        feed_likes_count=Coalesce(
+            Subquery(
+                Like.objects.filter(post_id=OuterRef("pk"))
+                .order_by().values("post_id")
+                .annotate(total=Count("pk")).values("total")[:1]
+            ), 0, output_field=IntegerField()
+        ),
+        feed_comments_count=Coalesce(
+            Subquery(
+                Comment.objects.filter(post_id=OuterRef("pk"))
+                .order_by().values("post_id")
+                .annotate(total=Count("pk")).values("total")[:1]
+            ), 0, output_field=IntegerField()
+        ),
+        feed_suggestions_count=Coalesce(
+            Subquery(
+                Suggestion.objects.filter(
+                    post_id=OuterRef("pk"), parent__isnull=True
+                ).order_by().values("post_id")
+                .annotate(total=Count("pk")).values("total")[:1]
+            ), 0, output_field=IntegerField()
+        ),
+        feed_is_liked=Exists(Like.objects.filter(post_id=OuterRef("pk"), user=user)),
+        feed_is_saved=Exists(SavedPost.objects.filter(post_id=OuterRef("pk"), user=user)),
+    )
+
+
 class PostListView(generics.ListAPIView):
     """Public feed — every published post, newest first."""
 
@@ -70,8 +100,7 @@ class PostListView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user
-        return (
+        queryset = (
             Post.objects.filter(status=Post.Status.PUBLISHED)
             .select_related("author__profile")
             .prefetch_related(
@@ -80,33 +109,8 @@ class PostListView(generics.ListAPIView):
                 "department_assignments__department",
                 "government_collaborations__department",
             )
-            .annotate(
-                feed_likes_count=Coalesce(
-                    Subquery(
-                        Like.objects.filter(post_id=OuterRef("pk"))
-                        .order_by().values("post_id")
-                        .annotate(total=Count("pk")).values("total")[:1]
-                    ), 0, output_field=IntegerField()
-                ),
-                feed_comments_count=Coalesce(
-                    Subquery(
-                        Comment.objects.filter(post_id=OuterRef("pk"))
-                        .order_by().values("post_id")
-                        .annotate(total=Count("pk")).values("total")[:1]
-                    ), 0, output_field=IntegerField()
-                ),
-                feed_suggestions_count=Coalesce(
-                    Subquery(
-                        Suggestion.objects.filter(
-                            post_id=OuterRef("pk"), parent__isnull=True
-                        ).order_by().values("post_id")
-                        .annotate(total=Count("pk")).values("total")[:1]
-                    ), 0, output_field=IntegerField()
-                ),
-                feed_is_liked=Exists(Like.objects.filter(post_id=OuterRef("pk"), user=user)),
-                feed_is_saved=Exists(SavedPost.objects.filter(post_id=OuterRef("pk"), user=user)),
-            )
         )
+        return annotate_feed_queryset(queryset, self.request.user)
 
 
 class MyPostsView(generics.ListAPIView):
@@ -118,11 +122,17 @@ class MyPostsView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return (
+        queryset = (
             Post.objects.filter(author=self.request.user)
             .select_related("author__profile")
-            .prefetch_related("media")
+            .prefetch_related(
+                "media",
+                "author__government_memberships__department",
+                "department_assignments__department",
+                "government_collaborations__department",
+            )
         )
+        return annotate_feed_queryset(queryset, self.request.user)
 
 
 class SavedPostsListView(generics.ListAPIView):
@@ -134,7 +144,7 @@ class SavedPostsListView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return (
+        queryset = (
             Post.objects.filter(saves__user=self.request.user)
             .filter(
                 Q(status__in=(Post.Status.PUBLISHED, Post.Status.RESOLVED))
@@ -142,8 +152,14 @@ class SavedPostsListView(generics.ListAPIView):
             )
             .exclude(status=Post.Status.REMOVED)
             .select_related("author__profile")
-            .prefetch_related("media")
+            .prefetch_related(
+                "media",
+                "author__government_memberships__department",
+                "department_assignments__department",
+                "government_collaborations__department",
+            )
         )
+        return annotate_feed_queryset(queryset, self.request.user)
 
 
 class PostCreateView(APIView):
