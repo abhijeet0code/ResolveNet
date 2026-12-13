@@ -178,10 +178,10 @@ class OrganizationApplicationSubmitView(APIView):
                 {"detail": "Organization verification is unavailable because no designated active ResolveNet Super Admin is configured."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        if OrganizationMembership.objects.filter(user=request.user, is_active=True).exists():
-            raise ValidationError({"detail": "This account already represents an active verified organization."})
-        if OrganizationVerificationRequest.objects.filter(applicant=request.user, status="pending").exists():
-            raise ValidationError({"detail": "You already have a pending organization verification request."})
+        if OrganizationMembership.objects.filter(user=request.user, is_active=True).exists() or OrganizationVerificationRequest.objects.filter(
+            applicant=request.user, status=OrganizationVerificationRequest.Status.APPROVED
+        ).exists():
+            raise ValidationError({"detail": "This account already represents a verified organization and cannot submit another application."})
 
         cleaned, errors = _validate_application(request.data)
         if errors:
