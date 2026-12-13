@@ -87,3 +87,49 @@ class GovernmentApplicationOccupationGateTests(TestCase):
         response = GovernmentApplicationSubmitView.as_view()(request)
 
         self.assertEqual(response.status_code, 403)
+
+
+class GovernmentFiveAttemptWorkflowTests(TestCase):
+    @patch("government.application_views.has_configured_superadmin", return_value=True)
+    @patch("government.application_views._upload_authorisation_document", side_effect=[
+        f"applications/1/{index}.pdf" for index in range(1, 7)
+    ])
+    def test_five_submissions_are_allowed_and_sixth_is_rejected(self, _upload, _configured):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        cache.clear()
+        applicant = User.objects.create_user(
+            username="official-five@example.gov.in",
+            email="official-five@example.gov.in",
+            password="not-a-real-password",
+        )
+        Profile.objects.create(user=applicant, occupation=Profile.Occupation.GOVERNMENT_OFFICIAL)
+        view = GovernmentApplicationSubmitView()
+        view.throttle_classes = []
+        payload = {
+            "department_name": "District Disaster Management Authority",
+            "applicant_name": "Test Official",
+            "office_address": "District Collectorate Main Office",
+            "district": "Gorakhpur",
+            "state": "Uttar Pradesh",
+            "official_email": "official@example.gov.in",
+            "phone": "+91 9876543210",
+            "designation": "District Officer",
+            "jurisdiction": "District",
+            "reason": "I am responsible for coordinating district disaster response and public complaint resolution.",
+            "supporting_document": SimpleUploadedFile("authority.pdf", b"%PDF-1.7 test", content_type="application/pdf"),
+        }
+        for expected_attempt in range(1, 6):
+            request = self.factory.post("/api/government/apply/", payload, format="multipart")
+            force_authenticate(request, user=applicant)
+            response = GovernmentApplicationSubmitView.as_view()(request)
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.data["attempt_number"], expected_attempt)
+            self.assertEqual(response.data["attempts_remaining"], 5 - expected_attempt)
+
+        sixth = self.factory.post("/api/government/apply/", payload, format="multipart")
+        force_authenticate(sixth, user=applicant)
+        response = GovernmentApplicationSubmitView.as_view()(sixth)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(GovernmentVerificationRequest.objects.filter(user=applicant).count(), 5)
+
