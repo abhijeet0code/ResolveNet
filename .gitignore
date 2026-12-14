@@ -1,16 +1,31 @@
-# Environment files
+# Environment files and secrets
 **/.env
 **/.env.*
 !**/.env.example
 
-# Python cache
-**/__pycache__/
-*.pyc
-venv/
-__pycache__/
-*.pyc
+# JavaScript dependencies and build output
+**/node_modules/
+**/dist/
+**/dist-ssr/
+**/coverage/
+**/npm-debug.log*
+**/yarn-debug.log*
+**/pnpm-debug.log*
+**/audit-report.json
 
+# Python environments, caches, and generated databases
+**/.venv/
+**/venv/
+**/__pycache__/
+*.py[cod]
+*.sqlite3
+.pytest_cache/
+
+# Local editor/OS files
+.DS_Store
+.vscode/
+.idea/
+
+# Project-local temporary files
 sih/
 backend_backup_before_merge/
-.DS_Store
-*.sqlite3
