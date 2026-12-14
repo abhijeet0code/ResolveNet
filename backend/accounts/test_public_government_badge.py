@@ -53,10 +53,20 @@ class PublicGovernmentVerificationFlagTests(TestCase):
     def profile_flag(self, user):
         token, _ = issue_access_token(user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
-        response = self.client.get(f"/api/auth/profiles/{user.pk}/")
+    
+        url = f"/api/auth/profiles/{user.pk}/"
+        response = self.client.get(url, follow=False)
+    
+        print("\n========== PROFILE API DEBUG ==========")
+        print("REQUEST URL:", url)
+        print("STATUS:", response.status_code)
+        print("REDIRECT LOCATION:", response.get("Location"))
+        print("RESPONSE CONTENT:", response.content[:1000])
+        print("=======================================\n")
+    
         self.assertEqual(response.status_code, 200)
+    
         return response.data["is_government_official"]
-
     def test_pending_applicant_is_not_marked_verified(self):
         self.assertFalse(self.profile_flag(self.pending_applicant))
 

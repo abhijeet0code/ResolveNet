@@ -1,8 +1,11 @@
 import axios from "axios";
+import { resolveApiBaseUrl } from "./resolveApiBaseUrl.js";
 
 const axiosInstance = axios.create({
-  // Same-origin by default; set VITE_API_BASE_URL when the API is hosted separately.
-  baseURL: import.meta.env.VITE_API_BASE_URL || "/",
+  baseURL: resolveApiBaseUrl(
+    import.meta.env.DEV,
+    import.meta.env.VITE_API_BASE_URL
+  ),
   timeout: 12000,
   withCredentials: false,
   headers: {
