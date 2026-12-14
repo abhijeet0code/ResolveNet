@@ -23,8 +23,8 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173/ in the browser. Vite forwards /api requests to http://127.0.0.1:8000/.
+Open only http://127.0.0.1:5173/ in the browser. Vite forwards /api requests to http://127.0.0.1:8000/.
 
-The browser API client uses the same-origin Vite proxy in development. VITE_API_BASE_URL is ignored in development so a stale HTTPS value cannot bypass the proxy. VITE_API_PROXY_TARGET controls the proxy destination if you intentionally need to change the Django address.
+The browser API client uses the same-origin Vite proxy in development. VITE_API_BASE_URL is ignored in development so a stale HTTPS value cannot bypass the proxy. VITE_API_PROXY_TARGET is validated when Vite starts: it must be an HTTP loopback URL. A value such as https://127.0.0.1:8000 is rejected immediately with an actionable error instead of forwarding TLS traffic to Django. For the normal setup, leave VITE_API_PROXY_TARGET unset or set it to http://127.0.0.1:8000.
 
-Do not open the Django development server using an https:// URL. TLS handshake bytes in Django's 400 log indicate an HTTPS client reached an HTTP-only server; they are not evidence of database or application-data corruption.
+Do not open the Django development server directly with an https:// URL. The TLS-looking bytes in Django's 400 log mean an HTTPS client reached an HTTP-only socket. This is a protocol mismatch, not a Django view, database, migration, or application-data error. The normal development flow is browser -> http://127.0.0.1:5173 (Vite) -> http://127.0.0.1:8000 (Django).
