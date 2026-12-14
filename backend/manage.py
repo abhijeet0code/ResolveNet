@@ -5,18 +5,22 @@ import sys
 
 
 def main():
-    """Run administrative tasks.
+    """Run administrative tasks with safe defaults for local runserver."""
+    # The built-in runserver speaks plain HTTP, so use the local-only settings
+    # for that command unless the caller explicitly selected another module.
+    # Other management commands keep the project's standard settings module;
+    # CI and production scripts can continue controlling settings normally.
+    if len(sys.argv) > 1 and sys.argv[1] == "runserver":
+        os.environ.setdefault(
+            "DJANGO_SETTINGS_MODULE",
+            "feedback_main.development_settings",
+        )
+    else:
+        os.environ.setdefault(
+            "DJANGO_SETTINGS_MODULE",
+            "feedback_main.settings",
+        )
 
-    Management commands default to safe local-development settings so
-    developers can use the standard python manage.py runserver command.
-    Production process servers load feedback_main.settings from wsgi.py/asgi.py;
-    production management commands can explicitly set
-    DJANGO_SETTINGS_MODULE=feedback_main.settings.
-    """
-    os.environ.setdefault(
-        "DJANGO_SETTINGS_MODULE",
-        "feedback_main.development_settings",
-    )
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
