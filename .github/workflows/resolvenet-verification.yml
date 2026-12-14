@@ -63,6 +63,9 @@ jobs:
         run: pip-audit -r requirements.txt
       - name: Check Django configuration
         run: python manage.py check
+      - name: Verify HTTP-only development settings
+        run: |
+          python manage.py shell --settings=feedback_main.development_settings -c "from django.conf import settings; assert settings.DEBUG is True; assert settings.SECURE_SSL_REDIRECT is False; assert settings.SECURE_SSL_HOST is None; assert settings.SECURE_PROXY_SSL_HEADER is None; assert settings.USE_X_FORWARDED_HOST is False; assert settings.SESSION_COOKIE_SECURE is False; assert settings.CSRF_COOKIE_SECURE is False; assert settings.SECURE_HSTS_SECONDS == 0; print('Local development settings are HTTP-only.')"
       - name: Check production security settings
         env:
           DEBUG: "False"
