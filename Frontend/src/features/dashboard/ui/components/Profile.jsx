@@ -164,7 +164,7 @@ const Profile = () => {
           </div>
 
           <div className="min-w-0 flex-1 pt-1 sm:pt-4">
-            <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div className={`flex min-w-0 flex-col gap-4 ${(canAccessOrganizationVerification || organization) ? "" : "md:flex-row md:items-start md:justify-between"}`}>
               <div className="min-w-0">
                 <h1 className="break-words text-lg font-semibold leading-tight text-text-primary sm:text-xl">
                   {profile?.full_name || "Your Name"}
@@ -194,7 +194,7 @@ const Profile = () => {
                 ) : null}
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
                 {canAccessOrganizationVerification && <button onClick={() => navigate("/dashboard/organization-verification")} className="rounded-md border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-secondary">Organization verification</button>}
                 {organization && <button onClick={() => navigate("/dashboard/organization-forms")} className="rounded-md border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-secondary">Organization forms</button>}
                 <button onClick={() => navigate("/dashboard/edit-profile")} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-light">
