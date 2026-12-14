@@ -10,7 +10,7 @@ From the backend directory, start Django using the normal command:
 python manage.py runserver
 ```
 
-The management entry point defaults to feedback_main.development_settings for local commands, so you do not need to type a port number or a settings argument. Django uses its normal default address, http://127.0.0.1:8000/.
+The management entry point automatically selects feedback_main.development_settings for runserver only, so you do not need to type a port number or a settings argument. Django uses its normal default address, http://127.0.0.1:8000/. Other management commands retain feedback_main.settings unless DJANGO_SETTINGS_MODULE is explicitly set.
 
 The local settings disable HTTPS redirection, secure-only cookies, and HSTS because Django's built-in development server speaks plain HTTP. They allow localhost and loopback hosts only. Never use these settings in production. Production WSGI/ASGI processes continue to load feedback_main.settings. If you intentionally run a production management command, set DJANGO_SETTINGS_MODULE=feedback_main.settings explicitly.
 
