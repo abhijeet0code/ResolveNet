@@ -108,6 +108,8 @@ jobs:
         run: npm ci
       - name: Check frontend dependency vulnerabilities
         run: npm audit --audit-level=low
+      - name: Test API protocol routing
+        run: npm test
       - name: Lint entire frontend
         run: npm run lint
       - name: Build frontend
