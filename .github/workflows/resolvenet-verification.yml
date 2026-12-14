@@ -51,13 +51,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - name: Install backend test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install Django==6.1.4 djangorestframework==3.18.2 django-cors-headers==4.9.0 django-filter==25.2 psycopg2-binary==2.9.12 python-decouple==3.8 supabase pgvector==0.5.0 PyJWT==2.15.0 Pillow certifi==2026.10.18 urllib3==2.8.0
+          python -m pip install Django==5.2.20 djangorestframework==3.18.2 django-cors-headers==4.9.0 django-filter==25.2 psycopg2-binary==2.9.12 python-decouple==3.8 supabase pgvector==0.5.0 PyJWT==2.15.0 Pillow certifi==2026.10.18 urllib3==2.8.0
           python -m pip install pip-audit bandit
       - name: Audit backend dependency vulnerabilities
         run: pip-audit -r requirements.txt
@@ -80,6 +80,18 @@ jobs:
       - name: Run backend tests
         run: python manage.py test --verbosity 2
 
+  root-dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Install root package dependencies
+        run: npm ci --ignore-scripts
+      - name: Audit root package dependencies
+        run: npm audit --audit-level=low
+
   frontend-build:
     runs-on: ubuntu-latest
     defaults:
@@ -89,13 +101,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
           cache: npm
           cache-dependency-path: Frontend/package-lock.json
       - name: Install frontend dependencies
         run: npm ci
       - name: Check frontend dependency vulnerabilities
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=low
       - name: Lint entire frontend
         run: npm run lint
       - name: Build frontend
