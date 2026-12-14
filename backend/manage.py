@@ -5,8 +5,18 @@ import sys
 
 
 def main():
-    """Run administrative tasks."""
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'feedback_main.settings')
+    """Run administrative tasks.
+
+    Management commands default to safe local-development settings so
+    developers can use the standard python manage.py runserver command.
+    Production process servers load feedback_main.settings from wsgi.py/asgi.py;
+    production management commands can explicitly set
+    DJANGO_SETTINGS_MODULE=feedback_main.settings.
+    """
+    os.environ.setdefault(
+        "DJANGO_SETTINGS_MODULE",
+        "feedback_main.development_settings",
+    )
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
@@ -18,5 +28,5 @@ def main():
     execute_from_command_line(sys.argv)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
