@@ -1,8 +1,15 @@
 import axios from "axios";
 
+// In local development, always send API requests to the frontend origin.
+// Vite's /api proxy is the only supported browser-to-Django path. Ignoring
+// VITE_API_BASE_URL here prevents stale local HTTPS URLs from bypassing it.
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const apiBaseUrl = import.meta.env.DEV
+  ? "/"
+  : configuredApiBaseUrl || "/";
+
 const axiosInstance = axios.create({
-  // Same-origin by default; set VITE_API_BASE_URL when the API is hosted separately.
-  baseURL: import.meta.env.VITE_API_BASE_URL || "/",
+  baseURL: apiBaseUrl,
   timeout: 12000,
   withCredentials: false,
   headers: {
