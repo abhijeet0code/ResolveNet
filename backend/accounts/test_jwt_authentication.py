@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 import jwt
 from django.conf import settings
@@ -7,6 +8,7 @@ from django.test import TestCase
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.test import APIRequestFactory
 
+from .authentication import SupabaseAuthentication
 from .jwt_authentication import ResolveNetJWTAuthentication, issue_access_token
 from .models import RevokedJWT
 
@@ -63,3 +65,47 @@ class ResolveNetJWTAuthenticationTests(TestCase):
         self.user.save(update_fields=["is_active"])
         with self.assertRaises(AuthenticationFailed):
             self.authenticator.authenticate(self.request_with_token(token))
+
+
+class ThirdAdminVerifiedSupabaseProvisioningTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.authenticator = SupabaseAuthentication()
+
+    @patch("accounts.authentication._decode_supabase_access_token")
+    def test_verified_third_admin_email_is_promoted_after_supabase_identity_verification(self, decode):
+        decode.return_value = {
+            "sub": "550e8400-e29b-41d4-a716-446655440000",
+            "_verified_supabase_user": {
+                "id": "550e8400-e29b-41d4-a716-446655440000",
+                "email": "resolvenet26@gmail.com",
+                "email_confirmed_at": "2026-12-16T00:00:00Z",
+            },
+        }
+        request = self.factory.get("/", HTTP_AUTHORIZATION="Bearer verified-supabase-token")
+
+        authenticated = self.authenticator.authenticate(request)
+
+        user = authenticated[0]
+        self.assertEqual(user.email, "resolvenet26@gmail.com")
+        self.assertTrue(user.is_active)
+        self.assertTrue(user.is_staff)
+        self.assertTrue(user.is_superuser)
+
+    @patch("accounts.authentication._decode_supabase_access_token")
+    def test_unverified_third_admin_email_is_not_provisioned(self, decode):
+        decode.return_value = {
+            "sub": "550e8400-e29b-41d4-a716-446655440001",
+            "_verified_supabase_user": {
+                "id": "550e8400-e29b-41d4-a716-446655440001",
+                "email": "resolvenet26@gmail.com",
+                "email_confirmed_at": None,
+                "confirmed_at": None,
+            },
+        }
+        request = self.factory.get("/", HTTP_AUTHORIZATION="Bearer unverified-supabase-token")
+
+        with self.assertRaises(AuthenticationFailed):
+            self.authenticator.authenticate(request)
+
+        self.assertFalse(User.objects.filter(email="resolvenet26@gmail.com").exists())

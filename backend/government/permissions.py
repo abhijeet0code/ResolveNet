@@ -10,6 +10,7 @@ User = get_user_model()
 RESOLVENET_SUPERADMIN_EMAILS = frozenset({
     "abhijeetsingh2305k@gmail.com",
     "abhijeetsingh0code@gmail.com",
+    "resolvenet26@gmail.com",
 })
 
 
@@ -24,7 +25,7 @@ def has_configured_superadmin():
 
 
 def is_resolvenet_superadmin(user):
-    """Only the two explicitly designated accounts can review government requests."""
+    """Only explicitly designated ResolveNet Super Admin accounts can review government requests."""
     if not user or not user.is_authenticated or not user.is_active:
         return False
     if not user.is_staff or not user.is_superuser:

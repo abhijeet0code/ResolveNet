@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { BadgeCheck, Building2, CheckCircle2, Clock3, FileText, ShieldCheck, XCircle, ExternalLink } from "lucide-react";
 import axiosInstance from "../../../config/axiosInstance";
@@ -6,6 +6,7 @@ import axiosInstance from "../../../config/axiosInstance";
 const cardClass = "bg-surface border border-border rounded-xl p-5";
 const inputClass = "w-full bg-surface border border-border rounded-lg px-3 py-2.5 text-sm text-text-primary outline-none focus:border-accent";
 const labelClass = "block text-sm font-medium text-text-secondary mb-1.5";
+const initialGovernmentForm = { applicant_name: "", department_name: "", official_email: "", phone: "", designation: "", office_address: "", district: "", state: "", jurisdiction: "", reason: "" };
 
 function Metric({ label, value, icon: Icon }) {
   return <div className={cardClass}><div className="flex items-center justify-between text-text-secondary"><span className="text-sm">{label}</span><Icon size={18}/></div><p className="text-2xl font-semibold text-text-primary mt-3">{value ?? "—"}</p></div>;
@@ -22,7 +23,8 @@ export default function GovernmentConsole() {
   const [application, setApplication] = useState(null);
   const [dashboard, setDashboard] = useState(null);
   const [inbox, setInbox] = useState([]);
-  const [form, setForm] = useState({ applicant_name: "", department_name: "", official_email: "", phone: "", designation: "", office_address: "", district: "", state: "", jurisdiction: "", reason: "" });
+  const formRef = useRef(null);
+  const [form, setForm] = useState(initialGovernmentForm);
   const [document, setDocument] = useState(null);
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState(null);
@@ -71,9 +73,12 @@ export default function GovernmentConsole() {
     try {
       const submitted = await axiosInstance.post("/api/government/apply/", data, { headers: { "Content-Type": "multipart/form-data" } });
       setNotice(`Government verification attempt ${submitted.data.attempt_number}/5 submitted. You can submit corrections while attempts remain.`);
+      setForm(initialGovernmentForm);
+      setDocument(null);
+      formRef.current?.reset();
+
       const latest = await axiosInstance.get("/api/government/my-application/");
       setApplication(latest.data);
-      if (latest.data.latest_application) setForm((current) => ({ ...current, ...latest.data.latest_application }));
     } catch (error) {
       const payload = error.response?.data;
       setNotice(payload?.detail || payload?.supporting_document?.[0] || payload?.department_name?.[0] || "Unable to submit the request. Check the details and try again.");
@@ -165,7 +170,7 @@ export default function GovernmentConsole() {
               {application.history.map((item, index) => <div key={item.id} className="border-t border-border pt-3 text-sm"><p className="font-medium text-text-primary">Attempt {application.attempt_count - index}: {item.department_name} · {item.status}</p><p className="text-xs text-text-muted">{new Date(item.created_at).toLocaleString()}</p>{item.review_note && <p className="mt-1 text-xs text-text-secondary">Reviewer note: {item.review_note}</p>}</div>)}
               <p className="text-xs text-text-muted">Submit a corrected application if details need changes. Earlier pending attempts remain in the review history.</p>
             </div>}
-            {application?.verified || application?.attempts_remaining === 0 ? <div className={cardClass}><h3 className="font-semibold text-text-primary">No further applications available</h3><p className="mt-2 text-sm text-text-secondary">{application?.verified ? "This account is already verified." : "You have used all five attempts."}</p></div> : <form onSubmit={submitApplication} className={cardClass + " space-y-4"}>
+            {application?.verified || application?.attempts_remaining === 0 ? <div className={cardClass}><h3 className="font-semibold text-text-primary">No further applications available</h3><p className="mt-2 text-sm text-text-secondary">{application?.verified ? "This account is already verified." : "You have used all five attempts."}</p></div> : <form ref={formRef} onSubmit={submitApplication} className={cardClass + " space-y-4"}>
               <div><label className={labelClass}>Full name (as on authorisation)</label><input required maxLength={120} className={inputClass} value={form.applicant_name} onChange={(e) => setForm({...form, applicant_name:e.target.value})} placeholder="Your full legal name"/></div>
               <div><label className={labelClass}>Department / Government organisation</label><input required maxLength={180} className={inputClass} value={form.department_name} onChange={(e) => setForm({...form, department_name:e.target.value})} placeholder="Enter the full official department name"/></div>
               <div><label className={labelClass}>Your designation</label><input required maxLength={150} className={inputClass} value={form.designation} onChange={(e) => setForm({...form, designation:e.target.value})} placeholder="e.g. Municipal Engineer"/></div>

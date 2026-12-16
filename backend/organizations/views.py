@@ -164,13 +164,14 @@ class OrganizationApplicationSubmitView(APIView):
             raise PermissionDenied("This account cannot submit an organization verification request.")
         profile = Profile.objects.filter(user=request.user).only("occupation").first()
         eligible_occupations = {
+            Profile.Occupation.CITIZEN,
             Profile.Occupation.GOVERNMENT_OFFICIAL,
             Profile.Occupation.WORKING_PROFESSIONAL,
             Profile.Occupation.PRIVATE_SECTOR,
         }
         if not profile or profile.occupation not in eligible_occupations:
             raise PermissionDenied(
-                "Organization verification is available only to working professionals, "
+                "Organization verification is available to citizens, working professionals, "
                 "government officials and private-sector employees."
             )
         if not has_configured_superadmin():

@@ -54,9 +54,8 @@ class OrganizationApplicantEligibilityTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertFalse(OrganizationVerificationRequest.objects.exists())
 
-    def test_citizen_student_and_other_occupations_cannot_apply(self):
+    def test_student_and_other_occupations_cannot_apply(self):
         for occupation in (
-            Profile.Occupation.CITIZEN,
             Profile.Occupation.STUDENT,
             Profile.Occupation.OTHER,
         ):
@@ -81,11 +80,14 @@ class OrganizationApplicantEligibilityTests(TestCase):
             "organization-applications/2/authority.pdf",
             "organization-applications/3/registration.pdf",
             "organization-applications/3/authority.pdf",
+            "organization-applications/4/registration.pdf",
+            "organization-applications/4/authority.pdf",
         ],
     )
-    def test_working_professional_government_and_private_sector_can_apply(self, _store, _configured):
+    def test_citizen_working_professional_government_and_private_sector_can_apply(self, _store, _configured):
         for index, occupation in enumerate(
             (
+                Profile.Occupation.CITIZEN,
                 Profile.Occupation.GOVERNMENT_OFFICIAL,
                 Profile.Occupation.WORKING_PROFESSIONAL,
                 Profile.Occupation.PRIVATE_SECTOR,
@@ -102,4 +104,4 @@ class OrganizationApplicantEligibilityTests(TestCase):
                 self.assertEqual(response.status_code, 201, getattr(response, "data", None))
                 self.assertEqual(response.data["status"], "pending")
 
-        self.assertEqual(OrganizationVerificationRequest.objects.count(), 3)
+        self.assertEqual(OrganizationVerificationRequest.objects.count(), 4)
