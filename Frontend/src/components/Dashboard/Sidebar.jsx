@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { NavLink } from "react-router-dom";
 import {
   Home,
+  Building2,
   Search,
   FilePlus2,
   MessageCircleWarning,
@@ -14,6 +15,7 @@ import {
 const navItems = [
   { label: "Home", icon: Home, path: "/dashboard" },
   { label: "Government", icon: MessageCircleWarning, path: "/dashboard/government" },
+  { label: "Organization verification", icon: Building2, path: "/dashboard/organization-verification" },
   { label: "Search", icon: Search, path: "/dashboard/search" },
   { label: "Report", icon: FilePlus2, path: "/dashboard/create" },
   { label: "Complaints", icon: MessageCircleWarning, path: "/dashboard/complaints" },
@@ -31,13 +33,31 @@ const Sidebar = () => {
     profile?.role === "official" ||
     profile?.occupation === "government_official"
   );
+  const organizationEligibleOccupations = [
+    "citizen",
+    "government_official",
+    "working_professional",
+    "private_sector",
+  ];
+  const canAccessOrganizationVerification = Boolean(
+    canReviewGovernment ||
+    organizationEligibleOccupations.includes(profile?.occupation)
+  );
   const visibleNavItems = navItems
-    .filter((item) => item.path !== "/dashboard/government" || canAccessGovernment)
-    .map((item) =>
-      item.path === "/dashboard/government" && canReviewGovernment
-        ? { ...item, label: "Verify Officials" }
-        : item
-    );
+    .filter((item) => {
+      if (item.path === "/dashboard/government") return canAccessGovernment;
+      if (item.path === "/dashboard/organization-verification") return canAccessOrganizationVerification;
+      return true;
+    })
+    .map((item) => {
+      if (item.path === "/dashboard/government" && canReviewGovernment) {
+        return { ...item, label: "Verify Officials" };
+      }
+      if (item.path === "/dashboard/organization-verification" && canReviewGovernment) {
+        return { ...item, label: "Verify Organizations" };
+      }
+      return item;
+    });
 
   return (
     <>
