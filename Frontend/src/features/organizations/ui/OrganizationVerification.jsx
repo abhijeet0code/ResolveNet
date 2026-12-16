@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { Building2, CheckCircle2, Clock3, ExternalLink, FileText, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import axiosInstance from "../../../config/axiosInstance";
@@ -78,6 +78,7 @@ export default function OrganizationVerification() {
   const isAdmin = Boolean(user?.can_review_government_requests);
   const canApply = ["government_official", "working_professional", "private_sector"].includes(user?.profile?.occupation);
   const hasAccess = isAdmin || canApply;
+  const formRef = useRef(null);
   const [form, setForm] = useState(initialForm);
   const [evidence, setEvidence] = useState({});
   const [registrationDocument, setRegistrationDocument] = useState(null);
@@ -142,10 +143,14 @@ export default function OrganizationVerification() {
       setNotice(`Application attempt ${submitted.data.attempt_number}/5 submitted. You may submit a corrected application while attempts remain.`);
       const latest = await axiosInstance.get("/api/organizations/my-application/");
       setApplication(latest.data);
-      if (latest.data.latest_application) {
-        setForm((current) => ({ ...current, ...latest.data.latest_application }));
-        setEvidence(latest.data.latest_application.verification_data || {});
-      }
+
+      // Keep the submitted application in history, but never repopulate the
+      // editable form with the previous attempt. A fresh attempt starts blank.
+      setForm(initialForm);
+      setEvidence({});
+      setRegistrationDocument(null);
+      setAuthorityDocument(null);
+      formRef.current?.reset();
     } catch (requestError) {
       setError(messageFrom(requestError));
     } finally {
@@ -244,7 +249,7 @@ export default function OrganizationVerification() {
             {application.history.map((item, index) => <div key={item.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3 text-sm"><div><p className="font-medium text-text-primary">Attempt {application.attempt_count - index}: {item.display_name || "Organization application"}</p><p className="text-xs text-text-muted">{new Date(item.created_at).toLocaleString()} · {item.status}</p>{item.review_note && <p className="mt-1 text-xs text-text-secondary">Reviewer note: {item.review_note}</p>}</div><span className="text-xs capitalize text-text-secondary">{item.status}</span></div>)}
             <p className="text-xs text-text-muted">You can submit a corrected application even if an earlier attempt is still awaiting review. Once verified, further submissions are disabled.</p>
           </section>}
-          <form onSubmit={submit} className="space-y-6 rounded-xl border border-border bg-surface p-5 sm:p-6">
+          <form ref={formRef} onSubmit={submit} className="space-y-6 rounded-xl border border-border bg-surface p-5 sm:p-6">
             <section className="space-y-4">
               <h2 className="font-semibold text-text-primary">Organization details</h2>
               <Field label="Organization type"><select name="organization_type" value={form.organization_type} onChange={(event) => { updateField(event); setEvidence(event.target.value === "industry" ? { business_identifier_type: "CIN" } : {}); }} className={inputClass}>{types.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
