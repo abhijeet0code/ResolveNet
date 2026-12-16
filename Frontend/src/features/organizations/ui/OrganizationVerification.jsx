@@ -141,16 +141,17 @@ export default function OrganizationVerification() {
     try {
       const submitted = await axiosInstance.post("/api/organizations/apply/", data);
       setNotice(`Application attempt ${submitted.data.attempt_number}/5 submitted. You may submit a corrected application while attempts remain.`);
-      const latest = await axiosInstance.get("/api/organizations/my-application/");
-      setApplication(latest.data);
 
-      // Keep the submitted application in history, but never repopulate the
-      // editable form with the previous attempt. A fresh attempt starts blank.
+      // Reset immediately after the server confirms success. The saved
+      // application remains in history even if the status refresh later fails.
       setForm(initialForm);
       setEvidence({});
       setRegistrationDocument(null);
       setAuthorityDocument(null);
       formRef.current?.reset();
+
+      const latest = await axiosInstance.get("/api/organizations/my-application/");
+      setApplication(latest.data);
     } catch (requestError) {
       setError(messageFrom(requestError));
     } finally {
