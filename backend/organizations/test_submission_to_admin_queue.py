@@ -29,7 +29,7 @@ class OrganizationSubmissionToAdminQueueIntegrationTests(TestCase):
         )
         Profile.objects.create(
             user=self.applicant,
-            occupation=Profile.Occupation.WORKING_PROFESSIONAL,
+            occupation=Profile.Occupation.CITIZEN,
         )
 
     @patch("organizations.views.supabase")
@@ -39,7 +39,7 @@ class OrganizationSubmissionToAdminQueueIntegrationTests(TestCase):
     ])
     @patch("government.notifications.notify_verification_admins", return_value=True)
     @patch("organizations.views.has_configured_superadmin", return_value=True)
-    def test_submitted_university_application_is_visible_in_admin_queue(
+    def test_citizen_submitted_university_application_is_visible_in_admin_queue(
         self, _configured, notify, _store, storage
     ):
         payload = {
