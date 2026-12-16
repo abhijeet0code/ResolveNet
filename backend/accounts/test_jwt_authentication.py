@@ -75,9 +75,9 @@ class ThirdAdminVerifiedSupabaseProvisioningTests(TestCase):
     @patch("accounts.authentication._decode_supabase_access_token")
     def test_verified_third_admin_email_is_promoted_after_supabase_identity_verification(self, decode):
         decode.return_value = {
-            "sub": "supabase-resolvenet26-user",
+            "sub": "550e8400-e29b-41d4-a716-446655440000",
             "_verified_supabase_user": {
-                "id": "supabase-resolvenet26-user",
+                "id": "550e8400-e29b-41d4-a716-446655440000",
                 "email": "resolvenet26@gmail.com",
                 "email_confirmed_at": "2026-12-16T00:00:00Z",
             },
@@ -95,9 +95,9 @@ class ThirdAdminVerifiedSupabaseProvisioningTests(TestCase):
     @patch("accounts.authentication._decode_supabase_access_token")
     def test_unverified_third_admin_email_is_not_provisioned(self, decode):
         decode.return_value = {
-            "sub": "supabase-unverified-resolvenet26-user",
+            "sub": "550e8400-e29b-41d4-a716-446655440001",
             "_verified_supabase_user": {
-                "id": "supabase-unverified-resolvenet26-user",
+                "id": "550e8400-e29b-41d4-a716-446655440001",
                 "email": "resolvenet26@gmail.com",
                 "email_confirmed_at": None,
                 "confirmed_at": None,
