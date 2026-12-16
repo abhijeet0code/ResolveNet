@@ -73,11 +73,12 @@ export default function GovernmentConsole() {
     try {
       const submitted = await axiosInstance.post("/api/government/apply/", data, { headers: { "Content-Type": "multipart/form-data" } });
       setNotice(`Government verification attempt ${submitted.data.attempt_number}/5 submitted. You can submit corrections while attempts remain.`);
-      const latest = await axiosInstance.get("/api/government/my-application/");
-      setApplication(latest.data);
       setForm(initialGovernmentForm);
       setDocument(null);
       formRef.current?.reset();
+
+      const latest = await axiosInstance.get("/api/government/my-application/");
+      setApplication(latest.data);
     } catch (error) {
       const payload = error.response?.data;
       setNotice(payload?.detail || payload?.supporting_document?.[0] || payload?.department_name?.[0] || "Unable to submit the request. Check the details and try again.");
