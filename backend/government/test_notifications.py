@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.core import mail
 from django.test import SimpleTestCase, override_settings
 
 from .notifications import notify_verification_admins
@@ -37,3 +38,31 @@ class VerificationEmailNotificationTests(SimpleTestCase):
 
         self.assertFalse(delivered)
         send.assert_not_called()
+
+
+class VerificationEmailDeliveryBackendTests(SimpleTestCase):
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        EMAIL_HOST_USER="resolvenet@example.com",
+        EMAIL_HOST_PASSWORD="test-app-password",
+        DEFAULT_FROM_EMAIL="resolvenet@example.com",
+    )
+    def test_django_email_backend_delivers_to_all_three_admin_recipients(self):
+        mail.outbox.clear()
+
+        delivered = notify_verification_admins(
+            "New organization verification application",
+            "A citizen submitted an application for admin review.",
+        )
+
+        self.assertTrue(delivered)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            set(mail.outbox[0].to),
+            {
+                "abhijeetsingh2305k@gmail.com",
+                "abhijeetsingh0code@gmail.com",
+                "resolvenet26@gmail.com",
+            },
+        )
+        self.assertIn("[ResolveNet]", mail.outbox[0].subject)
