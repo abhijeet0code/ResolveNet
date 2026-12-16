@@ -76,7 +76,7 @@ const registryLinks = {
 export default function OrganizationVerification() {
   const user = useSelector((state) => state.auth.user);
   const isAdmin = Boolean(user?.can_review_government_requests);
-  const canApply = ["government_official", "working_professional", "private_sector"].includes(user?.profile?.occupation);
+  const canApply = ["citizen", "government_official", "working_professional", "private_sector"].includes(user?.profile?.occupation);
   const hasAccess = isAdmin || canApply;
   const formRef = useRef(null);
   const [form, setForm] = useState(initialForm);
