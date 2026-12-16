@@ -13,7 +13,7 @@ class VerificationEmailNotificationTests(SimpleTestCase):
         DEFAULT_FROM_EMAIL="resolvenet@example.com",
     )
     @patch("government.notifications.send_mail", return_value=1)
-    def test_notification_targets_both_designated_reviewers(self, send):
+    def test_notification_targets_all_three_designated_reviewers(self, send):
         delivered = notify_verification_admins("New application", "Review request 123.")
 
         self.assertTrue(delivered)
@@ -21,7 +21,7 @@ class VerificationEmailNotificationTests(SimpleTestCase):
         kwargs = send.call_args.kwargs
         self.assertEqual(
             set(kwargs["recipient_list"]),
-            {"abhijeetsingh2305k@gmail.com", "abhijeetsingh0code@gmail.com"},
+            {"abhijeetsingh2305k@gmail.com", "abhijeetsingh0code@gmail.com", "resolvenet26@gmail.com"},
         )
         self.assertIn("[ResolveNet]", kwargs["subject"])
         self.assertFalse(kwargs["fail_silently"])
