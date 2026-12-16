@@ -3,7 +3,8 @@ from unittest.mock import patch, MagicMock
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.jwt_authentication import issue_access_token
@@ -336,6 +337,52 @@ class GovernmentVerificationWorkflowTests(TestCase):
         self.authenticate(nonstaff)
         response = self.client.get("/api/government/admin/verification-requests/")
         self.assertEqual(response.status_code, 403)
+
+
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        EMAIL_HOST_USER="resolvenet@example.com",
+        EMAIL_HOST_PASSWORD="test-app-password",
+        DEFAULT_FROM_EMAIL="resolvenet@example.com",
+    )
+    @patch("government.application_views.supabase")
+    def test_government_submission_is_listed_in_admin_queue_and_notifies_all_three(self, storage):
+        mail.outbox.clear()
+        storage.storage.from_.return_value.create_signed_url.return_value = {
+            "signedURL": "https://storage.example/government-authorisation"
+        }
+        storage.storage.from_.return_value.upload.return_value = {"path": "stored"}
+
+        self.authenticate(self.applicant)
+        with self.captureOnCommitCallbacks(execute=True):
+            submitted = self.client.post(
+                "/api/government/apply/",
+                self.application_data(),
+                format="multipart",
+            )
+
+        self.assertEqual(submitted.status_code, 201)
+        self.assertEqual(GovernmentVerificationRequest.objects.count(), 1)
+
+        self.authenticate(self.admin)
+        queue = self.client.get("/api/government/admin/verification-requests/?status=pending")
+
+        self.assertEqual(queue.status_code, 200)
+        self.assertEqual(len(queue.data), 1)
+        self.assertEqual(queue.data[0]["id"], submitted.data["id"])
+        self.assertEqual(queue.data[0]["email"], self.applicant.email)
+        self.assertEqual(queue.data[0]["status"], GovernmentVerificationRequest.Status.PENDING)
+        self.assertEqual(queue.data[0]["document_url"], "https://storage.example/government-authorisation")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            set(mail.outbox[0].to),
+            {
+                "abhijeetsingh2305k@gmail.com",
+                "abhijeetsingh0code@gmail.com",
+                "resolvenet26@gmail.com",
+            },
+        )
 
     def test_applicant_can_read_only_their_own_verification_status(self):
         self.authenticate(self.applicant)
