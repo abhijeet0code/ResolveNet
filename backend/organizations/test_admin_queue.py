@@ -16,6 +16,11 @@ class OrganizationVerificationAdminQueueTests(TestCase):
             email="abhijeetsingh2305k@gmail.com",
             password="not-a-real-password",
         )
+        self.third_admin = User.objects.create_superuser(
+            username="resolvenet26@gmail.com",
+            email="resolvenet26@gmail.com",
+            password="not-a-real-password",
+        )
         self.applicant = User.objects.create_user(
             username="university-contact@sample.edu",
             email="university-contact@sample.edu",
@@ -72,3 +77,19 @@ class OrganizationVerificationAdminQueueTests(TestCase):
         response = AdminOrganizationVerificationQueueView.as_view()(request)
 
         self.assertEqual(response.status_code, 403)
+
+
+    @patch("organizations.views.supabase")
+    def test_third_designated_admin_can_read_organization_verification_queue(self, storage):
+        storage.storage.from_.return_value.create_signed_url.side_effect = [
+            {"signedURL": "https://storage.example/registration"},
+            {"signedURL": "https://storage.example/authority"},
+        ]
+        request = self.factory.get("/api/organizations/admin/verification-requests/", {"status": "pending"})
+        force_authenticate(request, user=self.third_admin)
+
+        response = AdminOrganizationVerificationQueueView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["applicant_email"], "university-contact@sample.edu")
