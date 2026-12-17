@@ -24,7 +24,7 @@ def notify_post_like(sender, instance, created, **kwargs):
 @receiver(post_save, sender="posts.Comment")
 def notify_post_comment(sender, instance, created, **kwargs):
     if created:
-        _notify(instance.post.author_id, Notification.EventType.COMMENT, "Someone commented on your post.",
+        _notify(instance.post.author_id, Notification.EventType.COMMENT, "commented on your post.",
                 actor=instance.author, target_url=f"/dashboard/posts/{instance.post_id}",
                 metadata={"post_id": str(instance.post_id), "comment_id": str(instance.pk)})
 
@@ -34,7 +34,7 @@ def notify_suggestion(sender, instance, created, **kwargs):
     if created:
         recipient_id = instance.parent.author_id if instance.parent_id else instance.post.author_id
         event = Notification.EventType.SUGGESTION_REPLY if instance.parent_id else Notification.EventType.SUGGESTION
-        message = "Someone replied to your suggestion." if instance.parent_id else "Someone posted a suggestion on your complaint."
+        message = "replied to your suggestion." if instance.parent_id else "posted a suggestion on your complaint."
         _notify(recipient_id, event, message, actor=instance.author,
                 target_url=f"/dashboard/posts/{instance.post_id}",
                 metadata={"post_id": str(instance.post_id), "suggestion_id": str(instance.pk)})
@@ -44,8 +44,7 @@ def notify_suggestion(sender, instance, created, **kwargs):
 def notify_department_assignment(sender, instance, created, **kwargs):
     if created:
         _notify(instance.post.author_id, Notification.EventType.DEPARTMENT_ASSIGNED,
-                f"{instance.department.name} has been assigned to your complaint.",
-                actor=instance.assigned_by, target_url=f"/dashboard/posts/{instance.post_id}",
+                f"{instance.department.name} has been assigned to your complaint.", target_url=f"/dashboard/posts/{instance.post_id}",
                 metadata={"post_id": str(instance.post_id), "department_id": instance.department_id})
 
 
@@ -62,7 +61,7 @@ def notify_government_status(sender, instance, created, **kwargs):
 def notify_official_response(sender, instance, created, **kwargs):
     if created:
         _notify(instance.assignment.post.author_id, Notification.EventType.OFFICIAL_RESPONSE,
-                "A government department responded to your complaint.", actor=instance.author,
+                "responded to your complaint.", actor=instance.author,
                 target_url=f"/dashboard/posts/{instance.assignment.post_id}",
                 metadata={"post_id": str(instance.assignment.post_id), "assignment_id": instance.assignment_id})
 
@@ -118,3 +117,13 @@ def notify_organization_verification(sender, instance, created, **kwargs):
                 f"Your organization verification application was {instance.get_status_display().lower()}.",
                 target_url="/dashboard/organization-verification",
                 metadata={"application_id": str(instance.pk), "status": instance.status})
+
+
+@receiver(post_save, sender="posts.SuggestionUpvote")
+def notify_suggestion_upvote(sender, instance, created, **kwargs):
+    if created:
+        suggestion = instance.suggestion
+        _notify(suggestion.author_id, Notification.EventType.SUGGESTION_UPVOTE,
+                "upvoted your suggestion.", actor=instance.user,
+                target_url=f"/dashboard/posts/{suggestion.post_id}",
+                metadata={"post_id": str(suggestion.post_id), "suggestion_id": str(suggestion.pk)})
