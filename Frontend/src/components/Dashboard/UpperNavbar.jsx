@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { MapPin, Bell, User, X, LogOut } from "lucide-react";
+import { MapPin, LogOut } from "lucide-react";
+import NotificationBell from "./NotificationBell";
 import logo from "../../assets/ResolveNet-favicon-white-detail.png";
 import { useSelector, useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -59,10 +60,7 @@ const UpperNavbar = () => {
             <MapPin className="w-5 h-5 text-text-secondary" />
           </button>
 
-          {/* Notification */}
-          <button className="relative">
-            <Bell className="w-5 h-5 text-text-secondary" />
-          </button>
+          <NotificationBell />
 
           {/* Avatar */}
           <button onClick={() => navigate("/dashboard/profile")} className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-secondary flex items-center justify-center shrink-0">

@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     'search',
     'government',
     'organizations',
+    'notifications.apps.NotificationsConfig',
 ]
 
 
