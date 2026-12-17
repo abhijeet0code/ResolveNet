@@ -11,7 +11,7 @@ class Migration(migrations.Migration):
             name="Notification",
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
-                ("event_type", models.CharField(choices=[("like", "Like"), ("comment", "Comment"), ("suggestion", "Suggestion"), ("suggestion_reply", "Suggestion reply"), ("department_assigned", "Department assigned"), ("government_status", "Government status"), ("official_response", "Official response"), ("collaboration", "Collaboration"), ("verification", "Verification")], db_index=True, max_length=32)),
+                ("event_type", models.CharField(choices=[("like", "Like"), ("comment", "Comment"), ("suggestion", "Suggestion"), ("suggestion_reply", "Suggestion reply"), ("suggestion_upvote", "Suggestion upvote"), ("department_assigned", "Department assigned"), ("government_status", "Government status"), ("official_response", "Official response"), ("collaboration", "Collaboration"), ("verification", "Verification")], db_index=True, max_length=32)),
                 ("message", models.CharField(max_length=240)),
                 ("target_url", models.CharField(blank=True, max_length=500)),
                 ("metadata", models.JSONField(blank=True, default=dict)),
