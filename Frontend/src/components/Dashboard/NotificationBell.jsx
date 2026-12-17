@@ -9,7 +9,7 @@ import axiosInstance from "../../config/axiosInstance";
 const iconFor = (type) => {
   if (type === "like") return Heart;
   if (type === "comment" || type === "suggestion_reply") return MessageCircle;
-  if (type === "suggestion") return Lightbulb;
+  if (type === "suggestion" || type === "suggestion_upvote") return Lightbulb;
   if (type === "verification") return ShieldCheck;
   if (["department_assigned", "government_status", "official_response", "collaboration"].includes(type)) return Building2;
   return Bell;
