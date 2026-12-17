@@ -8,12 +8,8 @@ def _notify(recipient_id, event_type, message, actor=None, target_url="", metada
     if not recipient_id or (actor is not None and actor.pk == recipient_id):
         return
     Notification.objects.create(
-        recipient_id=recipient_id,
-        actor=actor,
-        event_type=event_type,
-        message=message[:240],
-        target_url=target_url[:500],
-        metadata=metadata or {},
+        recipient_id=recipient_id, actor=actor, event_type=event_type,
+        message=message[:240], target_url=target_url[:500], metadata=metadata or {},
     )
 
 
@@ -66,17 +62,17 @@ def notify_government_status(sender, instance, created, **kwargs):
 def notify_official_response(sender, instance, created, **kwargs):
     if created:
         _notify(instance.assignment.post.author_id, Notification.EventType.OFFICIAL_RESPONSE,
-                "A government department responded to your complaint.",
-                actor=instance.author, target_url=f"/dashboard/post/{instance.assignment.post_id}",
+                "A government department responded to your complaint.", actor=instance.author,
+                target_url=f"/dashboard/post/{instance.assignment.post_id}",
                 metadata={"post_id": str(instance.assignment.post_id), "assignment_id": instance.assignment_id})
 
 
 @receiver(pre_save, sender="government.GovernmentCollaboration")
 def remember_collaboration_status(sender, instance, **kwargs):
-    if instance.pk:
-        instance._previous_status = sender.objects.filter(pk=instance.pk).values_list("status", flat=True).first()
-    else:
-        instance._previous_status = None
+    instance._previous_status = (
+        sender.objects.filter(pk=instance.pk).values_list("status", flat=True).first()
+        if instance.pk else None
+    )
 
 
 @receiver(post_save, sender="government.GovernmentCollaboration")
