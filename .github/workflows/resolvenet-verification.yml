@@ -75,7 +75,7 @@ jobs:
           SECURE_HSTS_PRELOAD: "True"
         run: python manage.py check --deploy --fail-level WARNING
       - name: Static security analysis (Bandit)
-        run: bandit -r accounts government organizations notifications organizations feedback_main posts search -ll -ii
+        run: bandit -r accounts government organizations notifications feedback_main posts search -ll -ii
       - name: Check migration consistency
         run: python manage.py makemigrations --check --dry-run
       - name: Apply migrations
