@@ -117,7 +117,7 @@ const NotificationBell = () => {
         <section
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 top-[calc(100%+12px)] z-[80] flex max-h-[min( min(680px,calc(100vh-100px)),680px)] w-[min( calc(100vw-24px),410px)] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_18px_60px_rgba(25,35,27,0.18)]"
+          className="absolute right-0 top-[calc(100%+12px)] z-[80] flex max-h-[calc(100vh-100px)] w-[min(410px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_18px_60px_rgba(25,35,27,0.18)]"
         >
           <header className="flex items-center justify-between border-b border-border px-5 py-4">
             <div>
