@@ -46,6 +46,13 @@ def notify_department_assignment(sender, instance, created, **kwargs):
         _notify(instance.post.author_id, Notification.EventType.DEPARTMENT_ASSIGNED,
                 f"{instance.department.name} has been assigned to your complaint.", target_url=f"/dashboard/posts/{instance.post_id}",
                 metadata={"post_id": str(instance.post_id), "department_id": instance.department_id})
+        for membership in instance.department.memberships.filter(
+            is_active=True, user__is_active=True
+        ).select_related("user"):
+            _notify(membership.user_id, Notification.EventType.DEPARTMENT_ASSIGNED,
+                    "A new complaint has been assigned to your department.",
+                    actor=instance.assigned_by, target_url="/dashboard/government",
+                    metadata={"post_id": str(instance.post_id), "department_id": instance.department_id})
 
 
 @receiver(post_save, sender="government.ComplaintStatusHistory")
