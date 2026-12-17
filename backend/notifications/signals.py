@@ -81,6 +81,12 @@ def notify_collaboration(sender, instance, created, **kwargs):
                 f"{instance.department.name} updated a collaboration: {instance.get_status_display()}.",
                 actor=instance.created_by, target_url=f"/dashboard/posts/{instance.post_id}",
                 metadata={"post_id": str(instance.post_id), "collaboration_id": str(instance.pk), "status": instance.status})
+        if instance.suggestion_id:
+            _notify(instance.suggestion.author_id, Notification.EventType.COLLABORATION,
+                    f"{instance.department.name} updated the collaboration on your suggestion: {instance.get_status_display()}.",
+                    actor=instance.created_by, target_url=f"/dashboard/posts/{instance.post_id}",
+                    metadata={"post_id": str(instance.post_id), "suggestion_id": str(instance.suggestion_id),
+                              "collaboration_id": str(instance.pk), "status": instance.status})
 
 
 @receiver(pre_save, sender="government.GovernmentVerificationRequest")
