@@ -1,4 +1,4 @@
-from django.db.models.signals import post_save
+from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
 from .models import Notification
@@ -20,104 +20,87 @@ def _notify(recipient_id, event_type, message, actor=None, target_url="", metada
 @receiver(post_save, sender="posts.Like")
 def notify_post_like(sender, instance, created, **kwargs):
     if created:
-        _notify(
-            instance.post.author_id, Notification.EventType.LIKE,
-            "Someone liked your post.", actor=instance.user,
-            target_url=f"/dashboard/post/{instance.post_id}",
-            metadata={"post_id": str(instance.post_id)},
-        )
+        _notify(instance.post.author_id, Notification.EventType.LIKE, "Someone liked your post.",
+                actor=instance.user, target_url=f"/dashboard/post/{instance.post_id}",
+                metadata={"post_id": str(instance.post_id)})
 
 
 @receiver(post_save, sender="posts.Comment")
 def notify_post_comment(sender, instance, created, **kwargs):
     if created:
-        _notify(
-            instance.post.author_id, Notification.EventType.COMMENT,
-            "Someone commented on your post.", actor=instance.author,
-            target_url=f"/dashboard/post/{instance.post_id}",
-            metadata={"post_id": str(instance.post_id), "comment_id": str(instance.pk)},
-        )
+        _notify(instance.post.author_id, Notification.EventType.COMMENT, "Someone commented on your post.",
+                actor=instance.author, target_url=f"/dashboard/post/{instance.post_id}",
+                metadata={"post_id": str(instance.post_id), "comment_id": str(instance.pk)})
 
 
 @receiver(post_save, sender="posts.Suggestion")
 def notify_suggestion(sender, instance, created, **kwargs):
-    if not created:
-        return
-    recipient_id = instance.parent.author_id if instance.parent_id else instance.post.author_id
-    event = Notification.EventType.SUGGESTION_REPLY if instance.parent_id else Notification.EventType.SUGGESTION
-    message = "Someone replied to your suggestion." if instance.parent_id else "Someone posted a suggestion on your complaint."
-    _notify(
-        recipient_id, event, message, actor=instance.author,
-        target_url=f"/dashboard/post/{instance.post_id}",
-        metadata={"post_id": str(instance.post_id), "suggestion_id": str(instance.pk)},
-    )
+    if created:
+        recipient_id = instance.parent.author_id if instance.parent_id else instance.post.author_id
+        event = Notification.EventType.SUGGESTION_REPLY if instance.parent_id else Notification.EventType.SUGGESTION
+        message = "Someone replied to your suggestion." if instance.parent_id else "Someone posted a suggestion on your complaint."
+        _notify(recipient_id, event, message, actor=instance.author,
+                target_url=f"/dashboard/post/{instance.post_id}",
+                metadata={"post_id": str(instance.post_id), "suggestion_id": str(instance.pk)})
 
 
 @receiver(post_save, sender="government.PostDepartmentAssignment")
 def notify_department_assignment(sender, instance, created, **kwargs):
     if created:
-        _notify(
-            instance.post.author_id, Notification.EventType.DEPARTMENT_ASSIGNED,
-            f"{instance.department.name} has been assigned to your complaint.",
-            actor=instance.assigned_by,
-            target_url=f"/dashboard/post/{instance.post_id}",
-            metadata={"post_id": str(instance.post_id), "department_id": instance.department_id},
-        )
+        _notify(instance.post.author_id, Notification.EventType.DEPARTMENT_ASSIGNED,
+                f"{instance.department.name} has been assigned to your complaint.",
+                actor=instance.assigned_by, target_url=f"/dashboard/post/{instance.post_id}",
+                metadata={"post_id": str(instance.post_id), "department_id": instance.department_id})
 
 
 @receiver(post_save, sender="government.ComplaintStatusHistory")
 def notify_government_status(sender, instance, created, **kwargs):
     if created:
-        _notify(
-            instance.assignment.post.author_id, Notification.EventType.GOVERNMENT_STATUS,
-            f"The department updated your complaint to: {instance.get_new_status_display()}.",
-            actor=instance.changed_by,
-            target_url=f"/dashboard/post/{instance.assignment.post_id}",
-            metadata={"post_id": str(instance.assignment.post_id), "status": instance.new_status},
-        )
+        _notify(instance.assignment.post.author_id, Notification.EventType.GOVERNMENT_STATUS,
+                f"The department updated your complaint to: {instance.get_new_status_display()}.",
+                actor=instance.changed_by, target_url=f"/dashboard/post/{instance.assignment.post_id}",
+                metadata={"post_id": str(instance.assignment.post_id), "status": instance.new_status})
 
 
 @receiver(post_save, sender="government.OfficialResponse")
 def notify_official_response(sender, instance, created, **kwargs):
     if created:
-        _notify(
-            instance.assignment.post.author_id, Notification.EventType.OFFICIAL_RESPONSE,
-            "A government department responded to your complaint.",
-            actor=instance.author,
-            target_url=f"/dashboard/post/{instance.assignment.post_id}",
-            metadata={"post_id": str(instance.assignment.post_id), "assignment_id": instance.assignment_id},
-        )
+        _notify(instance.assignment.post.author_id, Notification.EventType.OFFICIAL_RESPONSE,
+                "A government department responded to your complaint.",
+                actor=instance.author, target_url=f"/dashboard/post/{instance.assignment.post_id}",
+                metadata={"post_id": str(instance.assignment.post_id), "assignment_id": instance.assignment_id})
+
+
+@receiver(pre_save, sender="government.GovernmentCollaboration")
+def remember_collaboration_status(sender, instance, **kwargs):
+    if instance.pk:
+        instance._previous_status = sender.objects.filter(pk=instance.pk).values_list("status", flat=True).first()
+    else:
+        instance._previous_status = None
 
 
 @receiver(post_save, sender="government.GovernmentCollaboration")
 def notify_collaboration(sender, instance, created, **kwargs):
-    if created or instance.status:
-        _notify(
-            instance.post.author_id, Notification.EventType.COLLABORATION,
-            f"{instance.department.name} updated a collaboration: {instance.get_status_display()}.",
-            actor=instance.created_by,
-            target_url=f"/dashboard/post/{instance.post_id}",
-            metadata={"post_id": str(instance.post_id), "collaboration_id": str(instance.pk), "status": instance.status},
-        )
+    if created or getattr(instance, "_previous_status", None) != instance.status:
+        _notify(instance.post.author_id, Notification.EventType.COLLABORATION,
+                f"{instance.department.name} updated a collaboration: {instance.get_status_display()}.",
+                actor=instance.created_by, target_url=f"/dashboard/post/{instance.post_id}",
+                metadata={"post_id": str(instance.post_id), "collaboration_id": str(instance.pk), "status": instance.status})
 
 
 @receiver(post_save, sender="government.GovernmentVerificationRequest")
 def notify_government_verification(sender, instance, created, **kwargs):
     if not created and instance.status != "pending":
-        _notify(
-            instance.user_id, Notification.EventType.VERIFICATION,
-            f"Your government verification application was {instance.get_status_display().lower()}.",
-            target_url="/dashboard/government",
-            metadata={"application_id": instance.pk, "status": instance.status},
-        )
+        _notify(instance.user_id, Notification.EventType.VERIFICATION,
+                f"Your government verification application was {instance.get_status_display().lower()}.",
+                target_url="/dashboard/government",
+                metadata={"application_id": instance.pk, "status": instance.status})
 
 
 @receiver(post_save, sender="organizations.OrganizationVerificationRequest")
 def notify_organization_verification(sender, instance, created, **kwargs):
-    if not created and getattr(instance, "status", "pending") != "pending":
-        _notify(
-            instance.user_id, Notification.EventType.VERIFICATION,
-            f"Your organization verification application was {instance.get_status_display().lower()}.",
-            target_url="/dashboard/organization-verification",
-            metadata={"application_id": instance.pk, "status": instance.status},
-        )
+    if not created and instance.status != "pending":
+        _notify(instance.applicant_id, Notification.EventType.VERIFICATION,
+                f"Your organization verification application was {instance.get_status_display().lower()}.",
+                target_url="/dashboard/organization-verification",
+                metadata={"application_id": str(instance.pk), "status": instance.status})
