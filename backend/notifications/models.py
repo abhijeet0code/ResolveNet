@@ -8,6 +8,7 @@ class Notification(models.Model):
         COMMENT = "comment", "Comment"
         SUGGESTION = "suggestion", "Suggestion"
         SUGGESTION_REPLY = "suggestion_reply", "Suggestion reply"
+        SUGGESTION_UPVOTE = "suggestion_upvote", "Suggestion upvote"
         DEPARTMENT_ASSIGNED = "department_assigned", "Department assigned"
         GOVERNMENT_STATUS = "government_status", "Government status"
         OFFICIAL_RESPONSE = "official_response", "Official response"
