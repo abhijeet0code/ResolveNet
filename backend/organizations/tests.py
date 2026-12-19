@@ -1,9 +1,11 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from accounts.models import Profile
@@ -126,6 +128,38 @@ class OrganizationApprovalBoundaryTests(TestCase):
         self.assertTrue(OrganizationMembership.objects.filter(
             organization=organization, user=self.applicant, is_primary_contact=True, is_active=True
         ).exists())
+
+    def test_three_day_old_pending_application_can_be_rejected(self):
+        OrganizationVerificationRequest.objects.filter(pk=self.application.pk).update(
+            created_at=timezone.now() - timedelta(days=3)
+        )
+        request = self.factory.post("/", {"review_note": "Evidence did not match."}, format="json")
+        force_authenticate(request, user=self.admin)
+
+        response = AdminOrganizationVerificationDecisionView.as_view()(
+            request, request_id=self.application.pk, decision="reject"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, OrganizationVerificationRequest.Status.REJECTED)
+        self.assertIsNotNone(self.application.reviewed_at)
+
+    def test_three_day_old_pending_application_can_be_approved(self):
+        OrganizationVerificationRequest.objects.filter(pk=self.application.pk).update(
+            created_at=timezone.now() - timedelta(days=3)
+        )
+        request = self.factory.post("/", {"review_note": "Evidence checked."}, format="json")
+        force_authenticate(request, user=self.admin)
+
+        response = AdminOrganizationVerificationDecisionView.as_view()(
+            request, request_id=self.application.pk, decision="approve"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, OrganizationVerificationRequest.Status.APPROVED)
+        self.assertIsNotNone(self.application.reviewed_at)
 
     def test_application_cannot_be_reviewed_twice(self):
         first = self.factory.post("/", {}, format="json")
