@@ -212,7 +212,7 @@ export default function OrganizationVerification() {
         delete next[id];
         return next;
       });
-      setNotice(`Application ${data.status || decision === "approve" ? "approved" : "rejected"} successfully.`);
+      setNotice(`Application ${data.status === "approved" ? "approved" : "rejected"} successfully.`);
     } catch (requestError) {
       setError(messageFrom(requestError));
       // Reconcile after an error in case the server committed but the response was lost.
