@@ -115,7 +115,7 @@ export default function OrganizationVerification() {
     if (!authResolved) return;
     if (!silent) setLoading(true);
     setError("");
-    if (!hasAccess) {
+    if (authResolved && !hasAccess) {
       setLoading(false);
       return;
     }
