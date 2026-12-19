@@ -171,7 +171,7 @@ export default function GovernmentConsole() {
           </div>
         ) : isSuperAdmin ? (
           <div className="space-y-4">
-            <div><h2 className="text-base font-semibold text-text-primary">Government verification history</h2><p className="text-sm text-text-secondary mt-1">Review the applicant's identity, official contact details and signed authorisation document before approving access.</p></div>
+            <div><h2 className="text-base font-semibold text-text-primary">Pending government verification requests</h2><p className="text-sm text-text-secondary mt-1">Review the applicant's identity, official contact details and signed authorisation document before approving access.</p></div>
             {requests.length === 0 ? <div className={cardClass}><p className="text-sm text-text-secondary">There are no government verification applications.</p></div> : requests.map((item) => (
               <article key={item.id} className={cardClass}>
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
