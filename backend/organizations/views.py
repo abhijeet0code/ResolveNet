@@ -403,7 +403,12 @@ class AdminOrganizationVerificationDecisionView(APIView):
             _audit(request, f"organization.application_{decision}d", item, {
                 "organization_type": item.organization_type, "display_name": item.display_name,
             })
-        return Response({"status": item.status, "review_note": item.review_note})
+        return Response({
+            "id": str(item.pk),
+            "status": item.status,
+            "review_note": item.review_note,
+            "reviewed_at": item.reviewed_at,
+        })
 
 
 class VerifiedOrganizationListView(APIView):

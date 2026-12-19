@@ -14,11 +14,14 @@ function Metric({ label, value, icon: Icon }) {
 
 export default function GovernmentConsole() {
   const user = useSelector((state) => state.auth.user);
-  const isSuperAdmin = Boolean(user?.can_review_government_requests);
-  const isOtherSuperuser = Boolean(user?.is_superuser && !isSuperAdmin);
-  const isOfficial = user?.profile?.role === "official";
+  const [sessionUser, setSessionUser] = useState(null);
+  const [authResolved, setAuthResolved] = useState(false);
+  const effectiveUser = sessionUser || user;
+  const isSuperAdmin = Boolean(effectiveUser?.can_review_government_requests);
+  const isOtherSuperuser = Boolean(effectiveUser?.is_superuser && !isSuperAdmin);
+  const isOfficial = effectiveUser?.profile?.role === "official";
   const isGovernmentApplicant =
-    user?.profile?.occupation === "government_official" && !isOfficial;
+    effectiveUser?.profile?.occupation === "government_official" && !isOfficial;
   const [requests, setRequests] = useState([]);
   const [application, setApplication] = useState(null);
   const [dashboard, setDashboard] = useState(null);
@@ -32,12 +35,28 @@ export default function GovernmentConsole() {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  useEffect(() => {
+    let active = true;
+    if (typeof user?.can_review_government_requests === "boolean") {
+      setSessionUser(user);
+      setAuthResolved(true);
+      return () => { active = false; };
+    }
+    axiosInstance.get("/api/auth/me/")
+      .then(({ data }) => { if (active) setSessionUser(data); })
+      .catch(() => { if (active) setSessionUser(user || null); })
+      .finally(() => { if (active) setAuthResolved(true); });
+    return () => { active = false; };
+  }, [user?.id, user?.can_review_government_requests]);
+
+  const load = useCallback(async (silent = false) => {
+    if (!authResolved) return;
+    if (!silent) setLoading(true);
     try {
       if (isSuperAdmin) {
-        const res = await axiosInstance.get("/api/government/admin/verification-requests/?status=all");
-        setRequests(res.data);
+        // Pending-only avoids signing documents for every historical request.
+        const res = await axiosInstance.get("/api/government/admin/verification-requests/?status=pending");
+        setRequests(Array.isArray(res.data) ? res.data : []);
       } else if (isGovernmentApplicant) {
         const res = await axiosInstance.get("/api/government/my-application/");
         setApplication(res.data);
@@ -55,9 +74,22 @@ export default function GovernmentConsole() {
     } finally {
       setLoading(false);
     }
-  }, [isSuperAdmin, isOfficial, isGovernmentApplicant]);
+  }, [authResolved, isSuperAdmin, isOfficial, isGovernmentApplicant]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!authResolved) return undefined;
+    load();
+    if (!isSuperAdmin) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") load(true);
+    }, 10000);
+    const onFocus = () => load(true);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [load, authResolved, isSuperAdmin]);
 
   const submitApplication = async (event) => {
     event.preventDefault();
@@ -89,14 +121,21 @@ export default function GovernmentConsole() {
 
   const decide = async (id, decision) => {
     setBusyId(id);
+    setNotice("");
     try {
-      await axiosInstance.post(`/api/government/admin/verification-requests/${id}/${decision}/`, {
+      const { data } = await axiosInstance.post(`/api/government/admin/verification-requests/${id}/${decision}/`, {
         review_note: reviewNotes[id]?.trim() || (decision === "approve" ? "Authorisation document reviewed and affiliation verified." : "Unable to verify the submitted government affiliation."),
       });
-      await load();
-      setNotice(`Application ${decision === "approve" ? "approved" : "rejected"}.`);
+      setRequests((current) => current.filter((item) => item.id !== id));
+      setReviewNotes((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+      setNotice(`Application ${data.status === "approved" ? "approved" : "rejected"} successfully.`);
     } catch (error) {
       setNotice(error.response?.data?.detail || "The decision could not be saved.");
+      load(true);
     } finally {
       setBusyId(null);
     }
@@ -132,7 +171,7 @@ export default function GovernmentConsole() {
           </div>
         ) : isSuperAdmin ? (
           <div className="space-y-4">
-            <div><h2 className="text-base font-semibold text-text-primary">Government verification history</h2><p className="text-sm text-text-secondary mt-1">Review the applicant's identity, official contact details and signed authorisation document before approving access.</p></div>
+            <div><h2 className="text-base font-semibold text-text-primary">Pending government verification requests</h2><p className="text-sm text-text-secondary mt-1">Review the applicant's identity, official contact details and signed authorisation document before approving access.</p></div>
             {requests.length === 0 ? <div className={cardClass}><p className="text-sm text-text-secondary">There are no government verification applications.</p></div> : requests.map((item) => (
               <article key={item.id} className={cardClass}>
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">

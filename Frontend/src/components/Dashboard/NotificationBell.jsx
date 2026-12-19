@@ -28,6 +28,7 @@ const relativeTime = (value) => {
 const NotificationBell = () => {
   const navigate = useNavigate();
   const rootRef = useRef(null);
+  const fetchingRef = useRef(false);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [unread, setUnread] = useState(0);
@@ -35,7 +36,12 @@ const NotificationBell = () => {
   const [error, setError] = useState("");
 
   const refresh = useCallback(async (showLoader = false) => {
-    if (!localStorage.getItem("token")) return;
+    if (!localStorage.getItem("token")) {
+      if (showLoader) setLoading(false);
+      return;
+    }
+    if (fetchingRef.current) return;
+    fetchingRef.current = true;
     if (showLoader) setLoading(true);
     try {
       const { data } = await axiosInstance.get("/api/notifications/");
@@ -45,14 +51,24 @@ const NotificationBell = () => {
     } catch {
       setError("Notifications couldn't be loaded. Please try again.");
     } finally {
+      fetchingRef.current = false;
       if (showLoader) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     refresh(true);
-    const timer = window.setInterval(() => refresh(false), 20000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh(false);
+    }, 5000);
+    const refreshOnFocus = () => refresh(false);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    window.addEventListener("focus", refreshOnFocus);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+      window.removeEventListener("focus", refreshOnFocus);
+    };
   }, [refresh]);
 
   useEffect(() => {

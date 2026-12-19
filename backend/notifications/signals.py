@@ -123,6 +123,48 @@ def remember_organization_verification_status(sender, instance, **kwargs):
 
 
 @receiver(post_save, sender="organizations.OrganizationVerificationRequest")
+def notify_organization_submission_to_admins(sender, instance, created, **kwargs):
+    if not created:
+        return
+    from django.contrib.auth import get_user_model
+    from government.permissions import RESOLVENET_SUPERADMIN_EMAILS
+
+    admin_ids = get_user_model().objects.filter(
+        is_active=True, is_staff=True, is_superuser=True,
+        email__in=RESOLVENET_SUPERADMIN_EMAILS,
+    ).values_list("pk", flat=True)
+    for admin_id in admin_ids:
+        _notify(
+            admin_id, Notification.EventType.VERIFICATION,
+            f"New {instance.get_organization_type_display()} verification request from {instance.representative_name}.",
+            actor=instance.applicant,
+            target_url="/dashboard/organization-verification",
+            metadata={"application_id": str(instance.pk), "status": instance.status},
+        )
+
+
+@receiver(post_save, sender="government.GovernmentVerificationRequest")
+def notify_government_submission_to_admins(sender, instance, created, **kwargs):
+    if not created:
+        return
+    from django.contrib.auth import get_user_model
+    from government.permissions import RESOLVENET_SUPERADMIN_EMAILS
+
+    admin_ids = get_user_model().objects.filter(
+        is_active=True, is_staff=True, is_superuser=True,
+        email__in=RESOLVENET_SUPERADMIN_EMAILS,
+    ).values_list("pk", flat=True)
+    for admin_id in admin_ids:
+        _notify(
+            admin_id, Notification.EventType.VERIFICATION,
+            f"New government verification request from {instance.user.username}.",
+            actor=instance.user,
+            target_url="/dashboard/government",
+            metadata={"application_id": str(instance.pk), "status": instance.status},
+        )
+
+
+@receiver(post_save, sender="organizations.OrganizationVerificationRequest")
 def notify_organization_verification(sender, instance, created, **kwargs):
     previous = getattr(instance, "_previous_status", None)
     if not created and previous != instance.status and instance.status != "pending":
