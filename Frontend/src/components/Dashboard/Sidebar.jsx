@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { NavLink } from "react-router-dom";
+import axiosInstance from "../../config/axiosInstance";
 import {
   Home,
   Building2,
@@ -25,9 +26,24 @@ const navItems = [
 
 const Sidebar = () => {
   const [expanded, setExpanded] = useState(false);
-  const { can_review_government_requests: canReviewGovernment, profile } = useSelector(
-    (state) => state.auth.user || {}
-  );
+  const user = useSelector((state) => state.auth.user || {});
+  const [serverUser, setServerUser] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    if (typeof user.can_review_government_requests === "boolean") {
+      setServerUser(user);
+      return () => { active = false; };
+    }
+    axiosInstance.get("/api/auth/me/")
+      .then(({ data }) => { if (active) setServerUser(data); })
+      .catch(() => { if (active) setServerUser(user); });
+    return () => { active = false; };
+  }, [user.id, user.can_review_government_requests]);
+
+  const effectiveUser = serverUser || user;
+  const canReviewGovernment = Boolean(effectiveUser.can_review_government_requests);
+  const profile = effectiveUser.profile;
   const canAccessGovernment = Boolean(
     canReviewGovernment ||
     profile?.role === "official" ||
