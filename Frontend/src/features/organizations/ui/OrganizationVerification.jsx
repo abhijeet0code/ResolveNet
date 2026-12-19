@@ -75,8 +75,11 @@ const registryLinks = {
 
 export default function OrganizationVerification() {
   const user = useSelector((state) => state.auth.user);
-  const isAdmin = Boolean(user?.can_review_government_requests);
-  const canApply = ["citizen", "government_official", "working_professional", "private_sector"].includes(user?.profile?.occupation);
+  const [sessionUser, setSessionUser] = useState(null);
+  const [authResolved, setAuthResolved] = useState(false);
+  const effectiveUser = sessionUser || user;
+  const isAdmin = Boolean(effectiveUser?.can_review_government_requests);
+  const canApply = ["citizen", "government_official", "working_professional", "private_sector"].includes(effectiveUser?.profile?.occupation);
   const hasAccess = isAdmin || canApply;
   const formRef = useRef(null);
   const [form, setForm] = useState(initialForm);
@@ -92,8 +95,25 @@ export default function OrganizationVerification() {
   const [busyId, setBusyId] = useState("");
   const [reviewNotes, setReviewNotes] = useState({});
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // Resolve reviewer permissions from the authenticated API immediately. Redux can
+  // hydrate after this screen mounts; relying on its first render hid the admin queue.
+  useEffect(() => {
+    let active = true;
+    if (typeof user?.can_review_government_requests === "boolean") {
+      setSessionUser(user);
+      setAuthResolved(true);
+      return () => { active = false; };
+    }
+    axiosInstance.get("/api/auth/me/")
+      .then(({ data }) => { if (active) setSessionUser(data); })
+      .catch(() => { if (active) setSessionUser(user || null); })
+      .finally(() => { if (active) setAuthResolved(true); });
+    return () => { active = false; };
+  }, [user?.id, user?.can_review_government_requests]);
+
+  const load = useCallback(async (silent = false) => {
+    if (!authResolved) return;
+    if (!silent) setLoading(true);
     setError("");
     if (!hasAccess) {
       setLoading(false);
@@ -101,8 +121,10 @@ export default function OrganizationVerification() {
     }
     try {
       if (isAdmin) {
-        const response = await axiosInstance.get("/api/organizations/admin/verification-requests/?status=all");
-        setRequests(response.data);
+        // Review only pending applications on entry. Loading every historical
+        // request also generated two remote signed URLs per row and delayed the UI.
+        const response = await axiosInstance.get("/api/organizations/admin/verification-requests/?status=pending");
+        setRequests(Array.isArray(response.data) ? response.data : []);
       } else {
         const response = await axiosInstance.get("/api/organizations/my-application/");
         setApplication(response.data);
@@ -116,9 +138,22 @@ export default function OrganizationVerification() {
     } finally {
       setLoading(false);
     }
-  }, [hasAccess, isAdmin]);
+  }, [authResolved, hasAccess, isAdmin]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!authResolved) return undefined;
+    load();
+    if (!isAdmin) return undefined;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") load(true);
+    }, 10000);
+    const onFocus = () => load(true);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [load, authResolved, isAdmin]);
 
   const requiredEvidence = useMemo(() => evidenceFields[form.organization_type] || [], [form.organization_type]);
 
@@ -162,16 +197,26 @@ export default function OrganizationVerification() {
   const decide = async (id, decision) => {
     setBusyId(id);
     setError("");
+    setNotice("");
     try {
-      await axiosInstance.post(`/api/organizations/admin/verification-requests/${id}/${decision}/`, {
+      const { data } = await axiosInstance.post(`/api/organizations/admin/verification-requests/${id}/${decision}/`, {
         review_note: reviewNotes[id]?.trim() || (decision === "approve"
           ? "Identity, registration evidence and representative authority reviewed."
           : "The submitted organization identity or representative authority could not be verified."),
       });
-      await load();
-      setNotice(`Application ${decision === "approve" ? "approved" : "rejected"}.`);
+      // Apply the server-confirmed status immediately. Do not wait for another
+      // queue request (which may need remote document URL signing) to update the UI.
+      setRequests((current) => current.filter((item) => item.id !== id));
+      setReviewNotes((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+      setNotice(`Application ${data.status || decision === "approve" ? "approved" : "rejected"} successfully.`);
     } catch (requestError) {
       setError(messageFrom(requestError));
+      // Reconcile after an error in case the server committed but the response was lost.
+      load(true);
     } finally {
       setBusyId("");
     }
@@ -199,7 +244,7 @@ export default function OrganizationVerification() {
         {notice && <div role="status" className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-error/30 bg-surface px-4 py-3 text-sm text-error">{error}</div>}
 
-        {loading ? <p className="text-sm text-text-secondary">Loading verification information…</p> : isAdmin ? (
+        {!authResolved || loading ? <p className="text-sm text-text-secondary">Loading verification information…</p> : isAdmin ? (
           <section className="space-y-4">
             <div className="flex items-center justify-between"><h2 className="font-semibold text-text-primary">Verification history ({requests.length})</h2><button type="button" onClick={load} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-text-secondary"><RefreshCw size={14}/> Refresh</button></div>
             {requests.length === 0 ? <div className="rounded-xl border border-border bg-surface p-6 text-sm text-text-secondary">There are no organization applications.</div> : requests.map((item) => (
