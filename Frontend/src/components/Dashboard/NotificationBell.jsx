@@ -36,7 +36,11 @@ const NotificationBell = () => {
   const [error, setError] = useState("");
 
   const refresh = useCallback(async (showLoader = false) => {
-    if (!localStorage.getItem("token") || fetchingRef.current) return;
+    if (!localStorage.getItem("token")) {
+      if (showLoader) setLoading(false);
+      return;
+    }
+    if (fetchingRef.current) return;
     fetchingRef.current = true;
     if (showLoader) setLoading(true);
     try {
